@@ -25,12 +25,15 @@ export function getSarvamAdapters(): SarvamAdapterSuite {
  * When nothing is left, a call goes on with the script, and `isMock` says so. A note or a rewrite gets an honest
  * answer instead: a script can't read somebody's bill, and a template that looks like a plan is worse than none (ADR-011).
  *
- * `take: false` is for what ends something that was already counted. Refusing and hanging up must always be possible.
+ * `take` is how much of the share this uses. Nothing, for what ends something that was already counted: refusing and
+ * hanging up must always be possible.
  */
-export async function sarvamFor(kind: PaidKind, { take = true }: { take?: boolean } = {}): Promise<SarvamAdapterSuite> {
+export async function sarvamFor(kind: PaidKind, { take = 1 }: { take?: number } = {}): Promise<SarvamAdapterSuite> {
   const sarvam = getSarvamAdapters();
   if (sarvam.isMock) return sarvam;
-  const [{ scripted: creditsGone }, granted] = await Promise.all([siteState(), take ? takeFromToday(kind) : true]);
+  const { scripted: creditsGone } = await siteState();
+  // What the script plays is free. If it counted, the calls would stay scripted until midnight after a top-up.
+  const granted = creditsGone || take === 0 || (await takeFromToday(kind, take));
 
   if (kind === "notes" || kind === "messages") {
     if (creditsGone) throw new AppError("SARVAM_CREDITS_EXHAUSTED", PAUSED, 402);

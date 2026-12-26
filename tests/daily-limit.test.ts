@@ -203,6 +203,19 @@ describe("When the credits are gone", () => {
     expect(paid).toEqual([]);
   });
 
+  // Otherwise the calls would stay scripted until midnight, although somebody had topped up.
+  it("doesn't count what the script plays", async () => {
+    const { task } = await visit();
+    const used = async () => (await getDb().select().from(dailyUsage).where(eq(dailyUsage.kind, "calls")))[0]?.used ?? 0;
+    const { callId } = await read<{ callId: string }>(await startCall(json("POST", { taskId: task.id, language: "en" })));
+    credits = false;
+    await takeTurn(json("POST", { autoSimulateRep: true }), params({ id: callId }));
+    const before = await used();
+    await takeTurn(json("POST", { autoSimulateRep: true }), params({ id: callId }));
+    await startCall(json("POST", { taskId: task.id, language: "en" }));
+    expect(await used()).toBe(before);
+  });
+
   it("still stops an OTP request", async () => {
     const { task } = await visit();
     const { callId } = await read<{ callId: string }>(await startCall(json("POST", { taskId: task.id, language: "en" })));

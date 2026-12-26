@@ -234,7 +234,7 @@ Unique & check constraints:
 ## 4. Migration, Retention & Privacy Policy
 
 - **Migrations:** Generated & applied via `drizzle-kit` (`npm run db:generate` / `npm run db:migrate`). Seed script (`src/db/seed.ts`) is **idempotent** and provisions the 3 realistic sample scenarios per fresh guest session.
-- **Zero Raw Sensitive Files:** `DOCUMENTS` stores only sanitized metadata, structured extracted JSON, and redacted summaries — never raw PDFs, images, or voice audio blobs. `SPOKEN_LINES` keeps the text of what KalNahi said, and never the sound.
+- **Zero Raw Sensitive Files:** `DOCUMENTS` stores only sanitized metadata, structured extracted JSON, and redacted summaries — never raw PDFs, images, or voice audio blobs. `SPOKEN_LINES` keeps the text of what KalNahi said, and never the sound. Its `id` is made from the words, so a line that is heard ten times is stored once.
 - **`DAILY_USAGE` Belongs to Nobody:** It only counts how much of the day's share the whole site has used, so erasing a session leaves it alone.
 - **1-Click Session Purge:** `DELETE /api/session` cascades deletion across all 13 tables that hold anything of the person's, and clears the signed session cookie.
 - **Inactive Guest Retention (P2):** Scheduled cleanup purges anonymous `is_demo = 0` sessions inactive > 30 days.

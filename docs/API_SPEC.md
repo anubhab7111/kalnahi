@@ -84,7 +84,7 @@ Saves user edits to a draft. Compares length/tone diff against `original_body` a
 
 ### `POST /api/tasks/[id]/speak`
 Prepares a spoken recap: the given `text`, or else the task's `memory_card.spoken_script`, in the adapted language and pace. It answers at once, and the voice comes from `GET /api/voice/[id]`.
-- **Response `200`, a spoken line:** `{ url: string | null, fallbackText: string, language: string, pace: number }`. `url` is where the voice streams from. It is `null` in the simulation, where the browser's own voice reads `fallbackText`.
+- **Response `200`, a spoken line:** `{ url: string | null, fallbackText: string, language: string, pace: number }`. `url` is where the voice streams from, and the same words at the same pace always have the same one. It is `null` in the simulation, where the browser's own voice reads `fallbackText`.
 
 ### `GET /api/voice/[id]`
 The voice for one line that KalNahi has already shown, streamed from `Bulbul` while it is still speaking (`SpeechAdapter.stream()`). Only for the session that the line belongs to.
@@ -148,5 +148,5 @@ Returns `{ ok: true, mockMode, dbReady, version }`, with `mockMode` as in `GET /
 ## 7. Rate Limits & Error Codes
 
 - Rate limit (per signed session): max `20` live intake/call turns per minute in `MOCK_MODE=false` (`120/min` in mock mode) to protect Sarvam credits.
-- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`; `0` means none at all). Notes and rewrites then answer `DAILY_LIMIT`. Calls go on with the script, and voices answer `204` (ADR-020).
+- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`; `0` means none at all). Notes and rewrites then answer `DAILY_LIMIT`. Calls go on with the script, and voices answer `204` (ADR-020).
 - Standard error codes: `INVALID_INPUT (400)`, `UNSUPPORTED_FILE (415)`, `FILE_TOO_LARGE (413)`, `UNREADABLE_DOCUMENT (422)`, `UNAUTHORIZED_SESSION (401)`, `NOT_FOUND (404)`, `RATE_LIMITED (429)`, `DAILY_LIMIT (429)`, `SARVAM_CREDITS_EXHAUSTED (402)`, `SARVAM_UPSTREAM_ERROR (502)`.

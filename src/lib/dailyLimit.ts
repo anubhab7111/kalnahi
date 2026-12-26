@@ -21,18 +21,18 @@ export const USED_UP = {
   messages: "KalNahi has done all the rewrites and second opinions it can for today. Try again tomorrow.",
 };
 
-/** Takes one from today's share. False when nothing is left. The database counts, so it's right on many servers at once. */
-export async function takeFromToday(kind: PaidKind): Promise<boolean> {
+/** Takes from today's share. False when nothing is left. The database counts, so it's right on many servers at once. */
+export async function takeFromToday(kind: PaidKind, amount = 1): Promise<boolean> {
   const limit = getEnv().dailyLimits[kind];
   if (limit === 0) return false;
   await ensureSchema();
   const updatedAt = nowIso();
   const taken = await getDb()
     .insert(dailyUsage)
-    .values({ day: indiaDay(), kind, used: 1, updatedAt })
+    .values({ day: indiaDay(), kind, used: amount, updatedAt })
     .onConflictDoUpdate({
       target: [dailyUsage.day, dailyUsage.kind],
-      set: { used: sql`${dailyUsage.used} + 1`, updatedAt },
+      set: { used: sql`${dailyUsage.used} + ${amount}`, updatedAt },
       setWhere: lt(dailyUsage.used, limit),
     })
     .returning({ used: dailyUsage.used });

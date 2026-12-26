@@ -34,7 +34,7 @@ export async function POST(_req: Request, context: { params: Promise<{ id: strin
       .where(eq(callTurns.callSessionId, callId))
       .orderBy(asc(callTurns.turnIndex));
 
-    const sarvam = await sarvamFor("calls", { take: false });
+    const sarvam = await sarvamFor("calls", { take: 0 });
     const language = call.language as SupportedLanguage;
     // With nothing to sum up, 105B makes up a whole conversation.
     const answered = turns.some((t) => t.speaker === "rep");

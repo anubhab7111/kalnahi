@@ -14,6 +14,7 @@ import { ensureSchema, getDb } from "@/db";
 import { dailyUsage, spokenLines, tasks } from "@/db/schema";
 import type { SpokenLine } from "@/lib/audio";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
+import { voiceFor } from "@/lib/voice";
 
 /** The words used to wait for the voice, 8 seconds for a greeting. Now they come first, and the voice streams after them. */
 
@@ -164,6 +165,28 @@ describe("The voice", () => {
     expect(voicesAsked()).toEqual([]);
   });
 
+  it("keeps its address for the same words, so that hearing a recap again costs nothing", async () => {
+    const { sessionId, task } = await visit();
+    const recap = async (body: Record<string, unknown> = {}) => (await read<SpokenLine>(await speak(json("POST", body), params({ id: task.id })))).url;
+    const first = await recap();
+    expect(await recap()).toBe(first);
+    expect(await recap({ text: "Something else." })).not.toBe(first);
+    expect(await getDb().select().from(spokenLines).where(eq(spokenLines.sessionId, sessionId))).toHaveLength(2);
+  });
+
+  it("is a new one at another pace, in another language and for another person", async () => {
+    const { sessionId } = await visit();
+    const line = { text: "Namaste.", language: "hi", pace: 0.98 } as const;
+    const other = (await visit()).sessionId;
+    const urls = await Promise.all([
+      voiceFor(sessionId, line, { isMock: false }),
+      voiceFor(sessionId, { ...line, pace: 0.9 }, { isMock: false }),
+      voiceFor(sessionId, { ...line, language: "mr" }, { isMock: false }),
+      voiceFor(other, line, { isMock: false }),
+    ]);
+    expect(new Set(urls.map((v) => v.url)).size).toBe(4);
+  });
+
   it("goes when the person erases everything", async () => {
     const { sessionId, task } = await visit();
     await start(task.id);
@@ -180,6 +203,18 @@ describe("When there is no voice to be had", () => {
     expect((await play(voice)).status).toBe(200);
     expect((await play(voice)).status).toBe(204);
     expect(voicesAsked()).toHaveLength(1);
+  });
+
+  // Bulbul is paid by the character. 300 voices of 2,400 characters would cost ten times what 300 usual lines do.
+  it("counts a long text as several voices", async () => {
+    const { task } = await visit();
+    const hear = async (text: string) => {
+      const res = await play(await read<SpokenLine>(await speak(json("POST", { text }), params({ id: task.id }))));
+      const [row] = await getDb().select().from(dailyUsage).where(eq(dailyUsage.kind, "voices"));
+      return [res.status, row!.used];
+    };
+    expect(await hear("Namaste.")).toEqual([200, 1]);
+    expect(await hear("a".repeat(2400))).toEqual([200, 11]);
   });
 
   it("leaves it to the browser once the credits are gone", async () => {

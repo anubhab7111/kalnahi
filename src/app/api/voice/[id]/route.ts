@@ -5,6 +5,7 @@ import type { SupportedLanguage } from "@/domain/languages";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
+import { voicesIn } from "@/lib/voice";
 import { sarvamFor } from "@/services/sarvam";
 
 /** The voice for one line that KalNahi has already shown, streamed while Bulbul is still speaking. */
@@ -21,7 +22,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
       .limit(1);
     if (!line) throw new AppError("NOT_FOUND", "This line isn't here any more.", 404);
 
-    const { speech } = await sarvamFor("voices");
+    const { speech } = await sarvamFor("voices", { take: voicesIn(line.text) });
     const sound = await speech.stream({ text: line.text, language: line.language as SupportedLanguage, pace: line.pace, signal: req.signal });
     // Nothing to play: the browser reads the line with its own voice.
     if (!sound) return new Response(null, { status: 204 });

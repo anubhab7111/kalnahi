@@ -5,6 +5,14 @@
  */
 const LETTER = String.raw`\p{L}\p{M}\p{N}`;
 const latin = (body: string) => `(?<![${LETTER}])(?:${body})(?![\\p{Script=Latin}\\p{N}])`;
+/**
+ * "Share the screen shot" and "share the screen damage photo" want a picture. It is the screen itself if nothing
+ * follows, or one of these words. After any other word Prism decides, and then KalNahi asks instead of stopping.
+ */
+const NO_PICTURE = `(?!-\\p{L})(?!\\s+(?!(?:${[
+  "with|so|and|or|now|then|once|first|again|right|here|please|sir|madam|for|to|on|in|from|via|using|through|by|if|while|when",
+  "option|button|aur|taaki|abhi|jaldi|kar\\p{L}*|kij\\p{L}*|dij\\p{L}*|do|de",
+].join("|")})(?![\\p{L}\\p{N}]))\\p{Script=Latin})`;
 /** "Screen", a word or an ending in between, then "share". */
 const shares = (screen: string, share: string, between = "") => `${screen}${between}\\s*(?:${share})`;
 
@@ -13,9 +21,9 @@ const REMOTE_CONTROL = new RegExp(
     latin("anydesk|team\\s?viewer|quicksupport|rustdesk|airdroid|airmirror|ultraviewer|ammyy(?:\\s?admin)?"),
     // In two words it is an app only right next to a word for using it: "ask at any desk" is a counter.
     latin("(?:install|download|open)\\s+any\\s+desk"),
-    latin("any\\s+desk\\s+(?:app|install|download|open|start|chalu|khol\\p{L}*)"),
+    latin("any\\s+desk\\s+(?:app|install|download|(?:open|start)\\s+k[air]\\p{L}*|chalu|khol\\p{L}*)"),
     latin("screen\\s?(?:ko\\s+|ka\\s+)?(?:share|sharing)"),
-    latin("shar(?:e|ing)\\s+(?:(?:your|the|my|apni|apna|mobile|phone)\\s+){0,3}screen"),
+    latin(`shar(?:e|ing)\\s+(?:(?:your|the|my|apni|apna|mobile|phone)\\s+){0,3}screen${NO_PICTURE}`),
     latin("remote\\s+access|remote\\s+control\\s+(?:of|over)\\s+(?:your|the)\\s+(?:phone|mobile|screen|device|computer|laptop)"),
     "[एऐ]नी\\s?डेस्क|टीम\\s?व्यू(?:अ|व)र",
     shares("स्क्रीन", "शे[अय]र|साझा", "(?:\\s+को)?"),

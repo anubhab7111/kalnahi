@@ -80,7 +80,7 @@ export async function POST(
     let translatedText: string | null = null;
 
     if (decision === "BLOCK_AND_DEFLECT") {
-      const sarvam = await sarvamFor("calls", { take: false });
+      const sarvam = await sarvamFor("calls", { take: 0 });
       const refusal = await fixedLineForBoth(sarvam.translate, { language: lang, repLanguage }, (spoken) =>
         buildRefusal({
           language: spoken,
