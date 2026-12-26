@@ -97,7 +97,7 @@ Every significant product or technical decision is recorded here with rationale,
 - **Status:** Accepted
 - **Decision:** `findSecret` in `src/domain/redactor.ts` recognises OTP, PIN, CVV, Aadhaar, PAN, card, password and verification-code requests in Latin letters and in all ten Indian languages. A match stops the call whatever Prism scores it.
 - **Why:** The guaranteed rule only knew the Latin spelling "OTP", so `ओटीपी` or a plain "PIN" depended on the model's score alone.
-- **Trade-Offs:** It stops on any mention, including "never share your OTP". Words with an innocent second meaning need more context: a postal PIN code, आधार ("basis") and பின் ("after") pass.
+- **Trade-Offs:** It stops on any mention, including "never share your OTP". The one exception is ADR-017. Words with an innocent second meaning need more context: a postal PIN code, आधार ("basis") and பின் ("after") pass.
 - **Reversible?** Yes. The patterns are one table, and each has a test.
 
 ---
@@ -158,3 +158,12 @@ Every significant product or technical decision is recorded here with rationale,
 - **Why:** Asked for a reason, 105B always finds one. It linked a Swiggy refund and a dentist as "customer service issues" in five of five tries. With the quote, 18 of 18 unrelated pairs got no reason, and the related ones named "Mummy's discharge bill". The first word of a name used to be enough, so every "Dr." was one company.
 - **Trade-Offs:** "Apollo Clinic" and "Apollo Hospital" count as two companies, and so do two spellings of one name. KalNahi then says nothing, which is better than saying something false.
 - **Reversible?** Yes. Both checks are in one place each.
+
+---
+
+## ADR-017: The Call Goes On When the Company Drops the OTP
+- **Status:** Accepted
+- **Decision:** A line that names an OTP or PIN passes if two checks agree. First, every mention is part of a fixed phrase like "bina OTP ke" or "OTP ki zaroorat nahi" (`src/domain/withoutSecret.ts`, one entry per language). Second, Prism is sure of three answers: they don't ask for anything private, the work goes ahead without it, and they don't ask for something else instead. A missing answer never excuses a mention.
+- **Why:** A refund without the OTP is what the call is for. The rule stopped the call at exactly that point, told the person "They want your OTP", and left the agreement out of the summary.
+- **Trade-Offs:** "Without the OTP there's no refund" is worded the same way. For such lines the stop now depends on Prism, no longer on the fixed rule alone. A plain request still stops whatever Prism says. Of 136 recorded lines in 12 languages, no demand or trick got through and no agreement was stopped (`tests/fixtures/otpLines.ts`). An agreement in unusual words still stops the call, which is the safe mistake to make.
+- **Reversible?** Yes. Without the call to `onlySaysWithoutIt`, any mention stops the call again.

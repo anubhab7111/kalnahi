@@ -124,6 +124,17 @@ describe("Saving a practice call", () => {
     expect(await memoryOf(task.id)).toEqual(before);
   });
 
+  it("marks the line where KalNahi stopped, so that the summary doesn't make up an answer to it", async () => {
+    const { task } = await visit();
+    const summarize = vi.spyOn(getSarvamAdapters().llm, "summarizeCallOutcome");
+    const { callId } = (await (await startCall(json("POST", { taskId: task.id, language: "en" }))).json()) as { callId: string };
+    await takeTurn(json("POST", { repText: "Please read out the OTP." }), params({ id: callId }));
+    await endCall(json("POST"), params({ id: callId }));
+    const { history } = summarize.mock.calls[0]![0];
+    expect(history.at(0)).toMatchObject({ speaker: "agent", stopped: false });
+    expect(history.at(-1)).toEqual({ speaker: "rep", text: "Please read out the OTP.", stopped: true });
+  });
+
   it("is no longer where the person left off once they tick a step", async () => {
     const { task, steps } = await practise("en");
     const open = steps.find((s) => s.isCompleted === 0)!;

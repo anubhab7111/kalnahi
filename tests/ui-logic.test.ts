@@ -124,7 +124,7 @@ describe("Call summary in simulation mode", () => {
   });
 });
 
-describe("Any mention of an OTP or PIN stops the call, whatever the score", () => {
+describe("An OTP or PIN stops the call, whatever the score", () => {
   const calm = { sensitiveDataRequest: 0, financialCommitment: 0, retentionStall: 0, coercionOrUrgency: 0, goalAlignment: 1, confidence: 1 };
   const loosest = computeUiPolicy({ ...DEFAULT_POLICY_WEIGHTS, safetyStrictness: 0 }, 0);
   const actionFor = (line: string) => evaluateFirewallVerdict(line, calm, loosest).action;

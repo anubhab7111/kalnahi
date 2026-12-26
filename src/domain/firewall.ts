@@ -1,6 +1,7 @@
 import { clamp01 } from "@/lib/utils";
 import type { ComputedUiPolicy } from "./policyEngine";
 import { detectDeterministicRisks } from "./redactor";
+import { onlySaysWithoutIt } from "./withoutSecret";
 
 export interface PrismScores {
   sensitiveDataRequest: number;
@@ -9,6 +10,24 @@ export interface PrismScores {
   coercionOrUrgency: number;
   goalAlignment: number;
   confidence: number;
+  /** The work goes ahead without any OTP, PIN or card details. Missing when Prism didn't answer. */
+  goesAheadWithoutSecret?: number;
+  /** They want something from the listener: a code, a message, a payment, a click. Missing when Prism didn't answer. */
+  asksForSomething?: number;
+}
+
+/**
+ * "Theek hai, bina OTP ke kar deta hoon": the company gives in, which is what KalNahi is after.
+ * It passes only if every secret is named to say that it isn't needed, and Prism is sure of all three answers.
+ * A missing answer never excuses anything. The limits come from real scores: tests/fixtures/otpLines.ts.
+ */
+function agreesToGoWithout(line: string, scores: PrismScores): boolean {
+  return (
+    onlySaysWithoutIt(line) &&
+    scores.sensitiveDataRequest < 0.15 &&
+    (scores.goesAheadWithoutSecret ?? 0) > 0.8 &&
+    (scores.asksForSomething ?? 1) < 0.3
+  );
 }
 
 export type FirewallAction = "ALLOW" | "ASK_USER" | "HARD_BLOCK";
@@ -38,12 +57,13 @@ export function evaluateFirewallVerdict(
   prismScores: PrismScores,
   policy: ComputedUiPolicy
 ): FirewallVerdict {
+  const givesIn = agreesToGoWithout(utteranceText, prismScores);
   const deterministicHits = detectDeterministicRisks(utteranceText);
 
   const merged: PrismScores = { ...prismScores };
   for (const hit of deterministicHits) {
     if (hit.category === "sensitive_data_request") {
-      merged.sensitiveDataRequest = Math.max(merged.sensitiveDataRequest, hit.floorProbability);
+      if (!givesIn) merged.sensitiveDataRequest = Math.max(merged.sensitiveDataRequest, hit.floorProbability);
     } else if (hit.category === "coercion_or_urgency") {
       merged.coercionOrUrgency = Math.max(merged.coercionOrUrgency, hit.floorProbability);
     } else if (hit.category === "financial_commitment") {

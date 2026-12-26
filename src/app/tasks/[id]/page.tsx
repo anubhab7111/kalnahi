@@ -318,8 +318,8 @@ export default function TaskPage() {
         <p className="mt-2">
           Sarvam Prism scores every line the other side says. KalNahi checks with you at{" "}
           <strong className="font-bold">{percent(uiPolicy.confirmThreshold)}</strong> risk and stops at{" "}
-          <strong className="font-bold">{percent(uiPolicy.hardBlockThreshold)}</strong>. Any mention of an OTP or PIN stops the call,
-          whatever the score.
+          <strong className="font-bold">{percent(uiPolicy.hardBlockThreshold)}</strong>. An OTP or PIN stops the call whatever the score,
+          unless they agree to go on without it.
         </p>
       </section>
 

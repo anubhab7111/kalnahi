@@ -142,7 +142,8 @@ export interface SarvamAdapterSuite {
     summarizeCallOutcome(input: {
       taskTitle: string;
       language: SupportedLanguage;
-      history: Array<{ speaker: string; text: string }>;
+      /** `stopped` marks a line that KalNahi didn't answer until the person had decided. */
+      history: Array<{ speaker: string; text: string; stopped?: boolean }>;
     }): Promise<{ outcomeSummary: string }>;
   };
   tokenFactory: {

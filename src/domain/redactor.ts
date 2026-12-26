@@ -34,10 +34,11 @@ const latin = (body: string, notBefore = "") => `(?<![\\p{Script=Latin}\\p{N}])(
 
 /**
  * What nobody should ever ask for on a call, in Latin letters and in every script KalNahi speaks.
- * A match stops the call whatever Prism scores it, so words with an innocent second meaning need
- * more context: a postal "PIN code", आधार ("basis"), and பின் ("after") are not requests.
+ * A match stops the call whatever Prism scores it, unless the line says "without it" (`withoutSecret.ts`).
+ * Words with an innocent second meaning need more context: a postal "PIN code", आधार ("basis"),
+ * and பின் ("after") are not requests.
  */
-const SECRET_TERMS: ReadonlyArray<readonly [Secret, RegExp]> = [
+export const SECRET_TERMS: ReadonlyArray<readonly [Secret, RegExp]> = [
   [
     "otp",
     anyOf(

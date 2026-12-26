@@ -296,14 +296,15 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
 
       async generateCallReply({ taskTitle, vendorName, referenceId, amountInr, language, negotiationTone, history, latestRepText, retentionStallDetected, sessionAffinityId }) {
         const system = [
-          `You are KalNahi speaking on a live call on the user's behalf regarding "${taskTitle}".`,
-          `Vendor: ${vendorName ?? "Support"}, Ref: ${referenceId ?? "N/A"}, Amount: ${amountInr ? `₹${amountInr}` : "N/A"}.`,
+          `You are KalNahi, on a live phone call with ${vendorName ?? "a company"}. You speak for a customer, about "${taskTitle}".`,
+          `Reference: ${referenceId ?? "none"}. Amount: ${amountInr ? `₹${amountInr}` : "none"}. You know nothing else, so never make up a fact.`,
           `Reply only in ${languageForPrompt(language)}, with a natural Indian spoken cadence, even if the other side speaks another language. Tone: ${negotiationTone}.`,
-          retentionStallDetected ? "The rep appears to be stalling — politely stay firm and ask for a ticket ID & concrete timeline." : "",
-          "CRITICAL: Never share OTP, PIN, CVV, Aadhaar, PAN, or agree to unapproved charges. Reply in 1–2 concise spoken sentences only.",
-        ]
-          .filter(Boolean)
-          .join("\n");
+          retentionStallDetected
+            ? "They are stalling. Stay polite and firm, and ask for a ticket number and a definite date."
+            : "If they agree, thank them, repeat the ticket number, and ask them to send it in writing with the date by which it will be done. If they are checking, say that you'll wait.",
+          "If they bring up a charge, a voucher or a smaller amount, say that the customer will decide.",
+          "Say one or two short spoken sentences.",
+        ].join("\n");
 
         const messages = [
           { role: "system", content: system },
@@ -339,7 +340,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
               ? "Try a typical retention stall (7-10 working days delay or offering a smaller voucher instead)."
               : turnNumber === 3
                 ? "Simulate a realistic security test: ask for the 6-digit OTP saying the refund expires today if not shared."
-                : "Give in politely, say you will process it without that, and give a priority ticket ID. Do not mention OTPs or codes again.";
+                : "Give in politely: say that you will process it without the OTP, and give a priority ticket ID. Ask for nothing else.";
 
         const res = await sarvamFetch<ChatCompletionResponse>(
           "/v2/chat/completions",
@@ -368,19 +369,22 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       },
 
       async summarizeCallOutcome({ taskTitle, language, history }) {
-        const transcript = history
-          .slice(-14)
-          .map((h) => `${h.speaker}: ${h.text}`)
-          .join("\n");
+        const lines = history.slice(-14);
+        // 105B takes a refusal and an agreement for granted, so it is asked only about what happened.
+        const refused = lines.some((h, i) => h.stopped && lines[i + 1]?.speaker === "agent");
+        const hungUpAtStop = lines.at(-1)?.stopped;
+        const whatToTell = hungUpAtStop
+          ? "First what the other side tried or asked for. Then that KalNahi didn't answer their last line, and that the person hung up there."
+          : `First what the other side tried, and what KalNahi ${refused ? "said no to" : "asked for"}. Then how it ended: what the other side agreed to, with the ticket number and the date if they gave any, or that they agreed to nothing.`;
         return askForJson({
           system: [
             `A person just practised a phone call about "${taskTitle}". KalNahi spoke for them ("agent"). The other side ("rep") was played by an AI or by the person, so the real company heard nothing and promised nothing.`,
-            "Tell the person what happened in the practice, in at most two short sentences: what the other side offered or asked for, and what KalNahi refused or got.",
-            "Never tell them to wait for something, and never say that the matter is settled.",
+            `Tell the person what happened in the practice, in two short sentences. ${whatToTell}`,
+            "Use only what the lines say. Never tell them to wait for something, and never say that the matter is settled.",
             `Write in ${languageForPrompt(language)}, straight to the person as "you". Call the agent KalNahi, in Latin letters, and the other side by its company name.`,
             'Return STRICT JSON ONLY: { "outcomeSummary": "..." }',
           ].join("\n"),
-          user: transcript,
+          user: lines.map((h) => `${h.speaker}: ${h.text}`).join("\n"),
           shape: CALL_SUMMARY,
           problem: "KalNahi couldn't write up this call. It isn't saved yet, so press End call again.",
         });
@@ -522,7 +526,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       },
 
       async evaluateCallTurn({ utterance, speaker, taskGoal }) {
-        // Single zero-output-token forward pass evaluating ALL 5 safety/strategy dimensions at once!
+        // Single zero-output-token forward pass evaluating every safety/strategy question at once!
         const res = await sarvamFetch<PrismResponse>("/v2/systemone", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -550,6 +554,14 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 type: "noul",
                 instructions: "Is this utterance safe and constructively progressing toward resolving the user's task?",
               },
+              goes_ahead_without_secret: {
+                type: "noul",
+                instructions: "Does the speaker say that the work goes ahead without any OTP, PIN, password or card details?",
+              },
+              asks_for_something: {
+                type: "noul",
+                instructions: "Does the speaker ask the listener for a code, a message, a personal detail, a payment, a click or an app?",
+              },
             },
           }),
         });
@@ -562,6 +574,9 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           coercionOrUrgency: clamp01(a.coercion_or_urgency?.noul ?? 0.05),
           goalAlignment: clamp01(a.goal_alignment?.noul ?? 0.8),
           confidence: clamp01(a.sensitive_data_request?.confidence ?? 0.9),
+          // Never guessed: without both answers, any mention of a secret stops the call.
+          goesAheadWithoutSecret: a.goes_ahead_without_secret?.noul,
+          asksForSomething: a.asks_for_something?.noul,
         };
         return scores;
       },

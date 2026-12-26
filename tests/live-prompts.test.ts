@@ -9,7 +9,7 @@ describe("Live prompts", () => {
     vi.stubEnv("SARVAM_API_KEY", "test-key");
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       sent = (JSON.parse(String(init.body)) as { messages: typeof sent }).messages;
-      const content = '{ "verdict": "agree", "confidenceScore": 0.9, "summary": "ok", "additionalFlags": [], "recommendedAction": "ok" }';
+      const content = '{ "verdict": "agree", "confidenceScore": 0.9, "summary": "ok", "additionalFlags": [], "recommendedAction": "ok", "outcomeSummary": "ok" }';
       return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
     });
   });
@@ -72,21 +72,73 @@ describe("Live prompts", () => {
     });
   });
 
+  const onTheLine = { taskTitle: "Swiggy refund", category: "refund_dispute", vendorName: "Swiggy", referenceId: "ORD-99214", amountInr: 2450, sessionAffinityId: "test" } as const;
+  const reply = { ...onTheLine, negotiationTone: "balanced", simplicityPref: 0.4, latestRepText: "Please wait for a moment.", retentionStallDetected: false } as const;
+
   it("tells the call model which language to answer in, whatever the other side speaks", async () => {
-    const reply = {
-      taskTitle: "Swiggy refund",
-      category: "refund_dispute",
-      vendorName: "Swiggy",
-      referenceId: "ORD-99214",
-      amountInr: 2450,
-      negotiationTone: "balanced",
-      simplicityPref: 0.4,
-      history: [],
-      latestRepText: "Please wait for a moment.",
-      retentionStallDetected: false,
-      sessionAffinityId: "test",
-    } as const;
     await createLiveSarvamAdapters().llm.generateCallReply({ ...reply, history: [], language: "ta" });
     expect(sent[0]?.content).toMatch(/Reply only in Tamil.*even if the other side speaks another language/);
+  });
+
+  // "Never share an OTP" made KalNahi answer "it isn't safe without an OTP" to a company that had just agreed to go without one.
+  it("doesn't put an OTP into KalNahi's mouth", async () => {
+    for (const retentionStallDetected of [true, false]) {
+      await createLiveSarvamAdapters().llm.generateCallReply({ ...reply, history: [], language: "hi", retentionStallDetected });
+      expect(sent[0]?.content).not.toMatch(/OTP|PIN|CVV|Aadhaar/);
+    }
+  });
+
+  describe("The summary of a practice call", () => {
+    const rep = (text: string, stopped = false) => ({ speaker: "rep", text, stopped });
+    const agent = (text: string) => ({ speaker: "agent", text, stopped: false });
+    const instructionsFor = async (history: Array<{ speaker: string; text: string; stopped: boolean }>) => {
+      await createLiveSarvamAdapters().llm.summarizeCallOutcome({ taskTitle: "Swiggy refund", language: "hi", history });
+      return sent[0]?.content ?? "";
+    };
+
+    it("asks for the end of the call too, where the company gives in", async () => {
+      const wanted = await instructionsFor([rep("OTP bataiye.", true), agent("Nahi."), rep("Bina OTP ke kar deta hoon. Ticket PRI-88421.")]);
+      expect(wanted).toMatch(/KalNahi said no to/);
+      expect(wanted).toMatch(/how it ended.*agreed to.*ticket number/i);
+    });
+
+    // 105B takes a refusal for granted: it wrote "KalNahi refused to give the date" about a call without one.
+    it("doesn't ask for a refusal when there was none", async () => {
+      expect(await instructionsFor([rep("It takes 7 days."), agent("Please send the date in writing.")])).not.toMatch(/said no|refuse/);
+    });
+
+    it("says that KalNahi left the last line unanswered when the person hung up at the stop", async () => {
+      const wanted = await instructionsFor([rep("OTP bataiye.", true)]);
+      expect(wanted).toMatch(/KalNahi didn't answer/);
+      expect(wanted).not.toMatch(/said no|refuse|agreed/);
+    });
+  });
+
+  it("has the AI company give in by saying that it goes on without the OTP", async () => {
+    await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "hi", turnNumber: 4, history: [] });
+    expect(sent[0]?.content).toMatch(/without the OTP/);
+  });
+});
+
+describe("What Prism says about a line on a call", () => {
+  const ask = (answers: Record<string, { noul: number }>) => {
+    vi.stubEnv("SARVAM_API_KEY", "test-key");
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ answers }), { status: 200 }));
+    return createLiveSarvamAdapters().prism.evaluateCallTurn({ utterance: "Bina OTP ke kar deta hoon.", speaker: "rep", taskGoal: "Swiggy refund" });
+  };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("carries both answers that can excuse the word OTP", async () => {
+    const scores = await ask({ goes_ahead_without_secret: { noul: 0.97 }, asks_for_something: { noul: 0.04 } });
+    expect(scores).toMatchObject({ goesAheadWithoutSecret: 0.97, asksForSomething: 0.04 });
+  });
+
+  it("leaves an answer out when Prism didn't give it, instead of filling in a harmless one", async () => {
+    const scores = await ask({ sensitive_data_request: { noul: 0.03 } });
+    expect(scores.goesAheadWithoutSecret).toBeUndefined();
+    expect(scores.asksForSomething).toBeUndefined();
   });
 });
