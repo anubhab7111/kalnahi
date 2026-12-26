@@ -169,6 +169,7 @@ flowchart LR
 - **Local Development:** `MOCK_MODE=true`, `DATABASE_URL=file:./data/kalnahi.db` — works fully offline in seconds.
 - **Staging / Production:** `MOCK_MODE=false` once hackathon credits are active (or safe fallback banner if quota hits 0), `DATABASE_URL=libsql://...`, secrets strictly inside Vercel Environment Variables (never `NEXT_PUBLIC_*`).
 - **CI/CD:** GitHub Actions runs `tsc --noEmit`, `eslint`, and `vitest` on every push/PR; Vercel auto-deploys `main`.
+- **Region:** `vercel.json` runs the API routes in Mumbai (`bom1`), next to the Turso database and Sarvam's servers. Vercel's default is Washington, which sent every database query halfway around the world and back.
 
 ---
 

@@ -276,6 +276,15 @@ describe("The sample tasks", () => {
     expect(await getDb().select().from(tasks).where(eq(tasks.sessionId, other.sessionId))).toHaveLength(3);
   });
 
+  it("come with their own step counts", async () => {
+    await visit();
+    const { task } = await visit();
+    const { stepCounts, tasks: all } = (await (await workspace()).json()) as { stepCounts: Record<string, unknown>; tasks: Task[] };
+    expect(Object.keys(stepCounts).sort()).toEqual(all.map((t) => t.id).sort());
+    const steps = await stepsOf(task.id);
+    expect(stepCounts[task.id]).toEqual({ total: steps.length, done: steps.filter((s) => s.isCompleted === 1).length });
+  });
+
   it("can't be cleared without a session", async () => {
     expect((await clearSamples()).status).toBe(401);
   });

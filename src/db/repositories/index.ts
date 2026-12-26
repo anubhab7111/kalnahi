@@ -146,12 +146,16 @@ export async function getWorkspaceData(sessionId: string) {
   await ensureSchema();
   const db = getDb();
 
-  const [sessionRows, taskRows, linkRows, memoryRows, allSteps, weights, recentFeedback] = await Promise.all([
+  const [sessionRows, taskRows, linkRows, memoryRows, stepRows, weights, recentFeedback] = await Promise.all([
     db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1),
     db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).orderBy(desc(tasks.priorityScore), desc(tasks.updatedAt)),
     db.select().from(taskLinks).where(eq(taskLinks.sessionId, sessionId)),
     db.select().from(memoryCards).where(eq(memoryCards.sessionId, sessionId)),
-    db.select({ taskId: taskSteps.taskId, isCompleted: taskSteps.isCompleted }).from(taskSteps),
+    db
+      .select({ taskId: taskSteps.taskId, isCompleted: taskSteps.isCompleted })
+      .from(taskSteps)
+      .innerJoin(tasks, eq(taskSteps.taskId, tasks.id))
+      .where(eq(tasks.sessionId, sessionId)),
     getPolicyWeights(sessionId, "global"),
     db
       .select()
@@ -161,10 +165,8 @@ export async function getWorkspaceData(sessionId: string) {
       .limit(5),
   ]);
 
-  const taskIdSet = new Set(taskRows.map((t) => t.id));
   const stepCounts: Record<string, { total: number; done: number }> = {};
-  for (const s of allSteps) {
-    if (!taskIdSet.has(s.taskId)) continue;
+  for (const s of stepRows) {
     const entry = stepCounts[s.taskId] ?? { total: 0, done: 0 };
     entry.total += 1;
     if (s.isCompleted === 1) entry.done += 1;
