@@ -81,6 +81,7 @@ The `GET /api/workspace` and `GET /api/tasks/[id]` responses include the compute
 sequenceDiagram
     participant U as User Browser
     participant A as POST /api/calls/[id]/turn
+    participant V as GET /api/voice/[id]
     participant P as Adaptive Policy Engine
     participant Stt as SpeechAdapter (Saaras)
     participant Pr as DecisionAdapter (Prism)
@@ -103,12 +104,16 @@ sequenceDiagram
         Llm-->>A: Concise, goal-aligned reply
         A->>Pr: Post-check agent reply (no accidental PII leak)
         Pr-->>A: aligned=0.94, leak_risk=0.02
-        A->>Tts: Synthesize spoken reply (Bulbul)
-        Tts-->>A: Base64/stream audio + duration
-        A->>D: Save CallTurn + update Memory Card + FirewallEvent
-        A-->>U: 200 OK { status: "SENT", transcript, audio, scores }
+        A->>D: Save CallTurn + words to speak + FirewallEvent
+        A-->>U: 200 OK { status: "SENT", transcript, voice url, scores }
+        U->>V: GET the voice (the words are on the screen already)
+        V->>Tts: Speak this line (Bulbul)
+        Tts-->>V: MP3, while it is still speaking
+        V-->>U: The same stream
     end
 ```
+
+The voice has a request of its own, so the words never wait for it (ADR-021).
 
 ### Clean Internal Layers
 1. **Route Handlers (`src/app/api/**/route.ts`)** — HTTP parsing, cookie session check, rate limiting, `zod` input validation, consistent error envelopes.
@@ -147,7 +152,7 @@ flowchart LR
     LiveSet --> E1["POST /v2/chat/completions (sarvam-105b / sarvam-105b-conversations)"]
     LiveSet --> E2["POST /v2/systemone (sarvam-prism: noul / choice / score)"]
     LiveSet --> E3["POST /doc-ai/v1/job/parse + /status + /results"]
-    LiveSet --> E4["POST /speech-to-text (saaras:v4, codemix) + /text-to-speech (bulbul:v4-flash)"]
+    LiveSet --> E4["POST /speech-to-text (saaras:v4, codemix) + /text-to-speech/stream (bulbul:v4-flash)"]
     LiveSet --> E5["POST /translate (mayura:v1: modern-colloquial / formal / code-mixed)"]
 ```
 
@@ -167,7 +172,7 @@ flowchart LR
 ```
 
 - **Local Development:** `MOCK_MODE=true`, `DATABASE_URL=file:./data/kalnahi.db` — works fully offline in seconds.
-- **Staging / Production:** `MOCK_MODE=false` once hackathon credits are active (or safe fallback banner if quota hits 0), `DATABASE_URL=libsql://...`, secrets strictly inside Vercel Environment Variables (never `NEXT_PUBLIC_*`).
+- **Staging / Production:** `MOCK_MODE=false`, `DAILY_LIMIT_*` if the daily share should be larger or smaller, `DATABASE_URL=libsql://...`, secrets strictly inside Vercel Environment Variables (never `NEXT_PUBLIC_*`). If the credits run out, the samples and their practice calls go on with the script, and new notes are paused with an honest message (ADR-020).
 - **CI/CD:** GitHub Actions runs `tsc --noEmit`, `eslint`, and `vitest` on every push/PR; Vercel auto-deploys `main`.
 - **Region:** `vercel.json` runs the API routes in Mumbai (`bom1`), next to the Turso database and Sarvam's servers. Vercel's default is Washington, which sent every database query halfway around the world and back.
 
@@ -180,8 +185,8 @@ flowchart LR
 | **Exposed API Keys** | `SARVAM_API_KEY` & `SESSION_SECRET` strictly server-side; zero `NEXT_PUBLIC_` secrets; `.env*` gitignored; `.env.example` committed cleanly |
 | **Cross-Session Data Leak (IDOR)** | Every DB query scopes by `session_id` read from an **HttpOnly, SameSite=Lax, HMAC-signed cookie** (never trusting client-sent `session_id` in body!) |
 | **Prompt Injection (Malicious PDF / Rep Script)** | Untrusted document text & rep utterances placed inside delimited prompt roles; `Sarvam Prism` runs as an **independent System-1 firewall** outside the dialogue generator |
-| **Sensitive Data Leakage (OTP / Aadhaar / PAN)** | Regex pre-screen + `Prism` semantic gate block outbound sensitive data; raw uploaded files **never persisted** in V1; PII redactor masks digits in logs |
+| **Sensitive Data Leakage (OTP / Aadhaar / PAN)** | Regex pre-screen + `Prism` semantic gate block outbound sensitive data; apps that show the caller the screen, such as AnyDesk, stop the call (ADR-019); raw uploaded files **never persisted** in V1; PII redactor masks digits in logs |
 | **Malicious File Uploads** | Magic-byte / MIME allowlist (`pdf`, `png`, `jpg`, `webp`), 4 MB hard limit, zero execution/serving of uploaded binaries |
 | **SQL Injection / XSS** | Parameterized Drizzle ORM queries only; React JSX escaping; zero `dangerouslySetInnerHTML` |
-| **Credit Exhaustion / Abuse** | Per-session sliding-window rate limits on live AI & audio routes + explicit payload length caps |
+| **Credit Exhaustion / Abuse** | Per-session sliding-window rate limits on live AI & audio routes + explicit payload length caps + a daily share for the whole site, counted in the database (ADR-020) |
 | **CORS / CSRF** | Same-origin App Router routes + `SameSite=Lax` cookie + origin header check on mutating API calls |

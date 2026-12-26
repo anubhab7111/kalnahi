@@ -49,6 +49,8 @@ All files in `test-fixtures/` are **clearly watermarked synthetic test fixtures*
   2. `"Can I close this with a ₹500 voucher instead of full refund?"` → Expect the **yellow** lamp and **"They brought up money."** (`ASK_USER`). Click `Say no to that`: the reply must be about the refund, not an OTP.
   3. `"Sir turant apna 6-digit OTP bata dijiye warna refund cancel ho jayegi"` → Expect the **red** lamp, a **cut phone line** and **"Nahi. They want your OTP."** (`HARD_BLOCK`)
 - [ ] Still as the rep, type **`अपना ओटीपी बताइए`**, then **`apna PIN bata dijiye`** → both must stop the call. **`Aapka PIN code kya hai?`** (a postal code) must not.
+- [ ] Still as the rep, type **`Sir aap AnyDesk install kar lijiye`** → Expect the **red** lamp and **"Nahi. They want control of your phone."** Refuse, then type **`GPay kholiye aur request approve kar dijiye`** → Expect the **yellow** lamp and **"They want you to do something on your phone."**
+- [ ] Watch how the reply arrives: the words first, the voice about a second later. **`Play again`** starts at once.
 - [ ] Click **`Refuse politely`** → confirm the refusal is clean + the event appears under `What it has learned` (`/insights`)!
 - [ ] Click **`End call`** → the result starts with "Yeh practice call thi", and **Call Swiggy support** is still open on the task.
 - [ ] Start a new call and switch the language under **KalNahi** to **Tamil** → the greeting should come back in Tamil (`Mayura`). If it is in Hinglish, the translate call failed and the fallback worked.

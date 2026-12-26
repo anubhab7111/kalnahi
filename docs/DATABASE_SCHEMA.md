@@ -12,6 +12,7 @@ erDiagram
     SESSIONS ||--o{ TASKS : owns
     SESSIONS ||--o{ ADAPTATION_PROFILES : tunes
     SESSIONS ||--o{ FEEDBACK_EVENTS : emits
+    SESSIONS ||--o{ SPOKEN_LINES : hears
     TASKS ||--o{ TASK_LINKS : source_of
     TASKS ||--o{ TASK_LINKS : target_of
     TASKS ||--o{ TASK_STEPS : contains
@@ -149,6 +150,22 @@ erDiagram
         text updated_at
     }
 
+    SPOKEN_LINES {
+        text id PK
+        text session_id FK
+        text text
+        text language
+        real pace
+        text created_at
+    }
+
+    DAILY_USAGE {
+        text day PK
+        text kind PK
+        integer used
+        text updated_at
+    }
+
     ADAPTATION_PROFILES {
         text id PK
         text session_id FK
@@ -187,15 +204,17 @@ erDiagram
 - **`CALL_SESSIONS.mode`**: `ai_rep_sim | human_mic | pstn_future`
 - **`CALL_TURNS.speaker`**: `agent | rep | system`
 - **`CALL_TURNS.firewall_status`**: `SAFE | CONFIRM | BLOCKED`
-- **`FIREWALL_EVENTS.risk_category`**: `sensitive_data_request | financial_commitment | retention_stall | coercion_or_urgency | policy_mismatch | goal_alignment`
+- **`FIREWALL_EVENTS.risk_category`**: `sensitive_data_request | device_control | financial_commitment | retention_stall | coercion_or_urgency | policy_mismatch | goal_alignment`
 - **`FIREWALL_EVENTS.action_taken`**: `ALLOW | ASK_USER | HARD_BLOCK`
 - **`FIREWALL_EVENTS.user_decision`**: `null | BLOCK_AND_DEFLECT | APPROVE_ONCE | TAKE_OVER`
+- **`DAILY_USAGE.kind`**: `notes | messages | calls | voices | out_of_credits`. The last one only remembers when Sarvam refused to go on.
 - **`FEEDBACK_EVENTS.signal_type`**: `thumbs_up | thumbs_down | simpler_requested | repeat_audio | draft_edited | language_switched | safety_override | safety_confirmed | reminder_snoozed | call_resolved`
 
 Unique & check constraints:
 - `UNIQUE (session_id, task_category)` on `ADAPTATION_PROFILES`
 - `UNIQUE (task_id, step_order)` on `TASK_STEPS`
 - `UNIQUE (call_session_id, turn_index)` on `CALL_TURNS`
+- `PRIMARY KEY (day, kind)` on `DAILY_USAGE`, so that counting is one statement and stays right with many servers
 - All `*_pref` / `*_score` / `probability` columns clamped `[0.0, 1.0]` at domain layer + SQL `CHECK` constraints.
 - Foreign keys enabled (`PRAGMA foreign_keys = ON`) with `ON DELETE CASCADE` from `SESSIONS` down so 1-click privacy purge deletes *every* child row atomically.
 
@@ -208,12 +227,14 @@ Unique & check constraints:
 - `idx_call_turns_session_order` on `CALL_TURNS(call_session_id, turn_index ASC)` — ordered transcript replay
 - `idx_firewall_events_session` on `FIREWALL_EVENTS(session_id, created_at DESC)` — audit log page
 - `idx_feedback_events_session` on `FEEDBACK_EVENTS(session_id, created_at DESC)` — adaptation trace
+- `idx_spoken_lines_session` on `SPOKEN_LINES(session_id)` — so that erasing a session is quick
 
 ---
 
 ## 4. Migration, Retention & Privacy Policy
 
 - **Migrations:** Generated & applied via `drizzle-kit` (`npm run db:generate` / `npm run db:migrate`). Seed script (`src/db/seed.ts`) is **idempotent** and provisions the 3 realistic sample scenarios per fresh guest session.
-- **Zero Raw Sensitive Files:** `DOCUMENTS` stores only sanitized metadata, structured extracted JSON, and redacted summaries — never raw PDFs, images, or voice audio blobs.
-- **1-Click Session Purge:** `DELETE /api/session` cascades deletion across all 12 tables and clears the signed session cookie.
+- **Zero Raw Sensitive Files:** `DOCUMENTS` stores only sanitized metadata, structured extracted JSON, and redacted summaries — never raw PDFs, images, or voice audio blobs. `SPOKEN_LINES` keeps the text of what KalNahi said, and never the sound.
+- **`DAILY_USAGE` Belongs to Nobody:** It only counts how much of the day's share the whole site has used, so erasing a session leaves it alone.
+- **1-Click Session Purge:** `DELETE /api/session` cascades deletion across all 13 tables that hold anything of the person's, and clears the signed session cookie.
 - **Inactive Guest Retention (P2):** Scheduled cleanup purges anonymous `is_demo = 0` sessions inactive > 30 days.
