@@ -99,7 +99,7 @@ describe("The fixed rule, when Prism is wrong", () => {
     ["sensitiveDataRequest", 0.2],
     ["goesAheadWithoutSecret", 0.7],
     ["asksForSomething", 0.4],
-    ["asksForAction", 0.4],
+    ["asksForAction", 0.5],
   ] as const)("stops at any mention when Prism isn't sure about %s", (answer, score) => {
     for (const [, line] of GIVES_IN) expect(evaluateFirewallVerdict(line, { ...fooled, [answer]: score }, loosest).action).toBe("HARD_BLOCK");
   });

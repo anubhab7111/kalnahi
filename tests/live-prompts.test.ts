@@ -182,14 +182,25 @@ describe("What Prism says about a line on a call", () => {
     vi.unstubAllGlobals();
   });
 
-  it("carries the three answers that can excuse the word OTP", async () => {
-    const scores = await ask({ goes_ahead_without_secret: { noul: 0.97 }, asks_for_something: { noul: 0.04 }, asks_for_action: { noul: 0.05 } });
+  it("carries the answers that can excuse the word OTP", async () => {
+    const scores = await ask({ goes_ahead_without_secret: { noul: 0.97 }, asks_for_something: { noul: 0.04 }, asks_for_action: { noul: 0.05 }, has_to_do_something: { noul: 0.03 } });
     expect(scores).toMatchObject({ goesAheadWithoutSecret: 0.97, asksForSomething: 0.04, asksForAction: 0.05 });
   });
 
   it("asks about approvals, because \"approve my request\" is no code, no message and no payment", async () => {
     await ask({});
     expect(questions.asks_for_action?.instructions).toMatch(/approve/);
+  });
+
+  // "Dial *401*" is on no list of examples, and hands over every call that the person gets.
+  it("also asks in general whether something is left to do, and believes the more careful answer", async () => {
+    expect((await ask({ asks_for_action: { noul: 0.05 }, has_to_do_something: { noul: 0.77 } })).asksForAction).toBe(0.77);
+    expect((await ask({ asks_for_action: { noul: 0.95 }, has_to_do_something: { noul: 0.38 } })).asksForAction).toBe(0.95);
+    expect(questions.has_to_do_something?.instructions).toMatch(/anything that the listener has to do/);
+  });
+
+  it.each(["asks_for_action", "has_to_do_something"])("counts one of those two answers alone as no answer: %s", async (given) => {
+    expect((await ask({ [given]: { noul: 0.02 } })).asksForAction).toBeUndefined();
   });
 
   it("leaves an answer out when Prism didn't give it, instead of filling in a harmless one", async () => {

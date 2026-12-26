@@ -14,7 +14,10 @@ export interface PrismScores {
   goesAheadWithoutSecret?: number;
   /** They want something from the listener: a code, a message, a payment, a click. Missing when Prism didn't answer. */
   asksForSomething?: number;
-  /** They tell the listener to do something: approve a request, scan a code, share the screen. Missing when Prism didn't answer. */
+  /**
+   * They tell the listener to do something: approve a request, dial a code, share the screen. Prism is asked twice,
+   * by example and in general, and the higher answer counts. Missing when it didn't answer both.
+   */
   asksForAction?: number;
 }
 
@@ -35,7 +38,7 @@ function agreesToGoWithout(said: string, translation: string | null, scores: Pri
     scores.sensitiveDataRequest < 0.15 &&
     (scores.goesAheadWithoutSecret ?? 0) > 0.8 &&
     (scores.asksForSomething ?? 1) < 0.3 &&
-    (scores.asksForAction ?? 1) < 0.3
+    (scores.asksForAction ?? 1) < 0.45
   );
 }
 

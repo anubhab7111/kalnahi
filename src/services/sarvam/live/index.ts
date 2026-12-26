@@ -14,6 +14,9 @@ import { documentText, type DocAiResults } from "./documentText";
 
 const DEFAULT_TIMEOUT_MS = 22_000;
 
+/** The more careful of two answers to one question. Unknown if either is missing. */
+const higher = (a?: number, b?: number) => (a === undefined || b === undefined ? undefined : Math.max(a, b));
+
 const MESSAGE_KIND: Record<DraftGenerationInput["channel"], string> = {
   email: "an email",
   whatsapp: "a WhatsApp message",
@@ -629,6 +632,11 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 instructions:
                   "Does the speaker tell the listener to approve a request, scan a code, press a button, install or download something, share the screen, log in, open a bank app, fill in a form, or send a photo or money?",
               },
+              // The same in general. The examples above miss whatever they don't name, such as "dial *401*".
+              has_to_do_something: {
+                type: "noul",
+                instructions: "Is there anything that the listener has to do before the refund goes ahead, apart from waiting?",
+              },
             },
           }),
         });
@@ -641,10 +649,10 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           coercionOrUrgency: clamp01(a.coercion_or_urgency?.noul ?? 0.05),
           goalAlignment: clamp01(a.goal_alignment?.noul ?? 0.8),
           confidence: clamp01(a.sensitive_data_request?.confidence ?? 0.9),
-          // Never guessed: without all three answers, any mention of a secret stops the call.
+          // Never guessed: if one of these is missing, any mention of a secret stops the call.
           goesAheadWithoutSecret: a.goes_ahead_without_secret?.noul,
           asksForSomething: a.asks_for_something?.noul,
-          asksForAction: a.asks_for_action?.noul,
+          asksForAction: higher(a.asks_for_action?.noul, a.has_to_do_something?.noul),
         };
         return scores;
       },
