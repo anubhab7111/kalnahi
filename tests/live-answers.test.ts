@@ -50,13 +50,21 @@ const answer = (json: unknown) => ({ choices: [{ finish_reason: "stop", message:
 
 let asked: Chat[] = [];
 let answers: Array<{ status?: number; body: unknown }> = [];
+/** How sure Prism is that the person already turned to the company about a task. Null when it's down. */
+let contacted: (state: string) => number | null;
 
 beforeEach(() => {
   asked = [];
   answers = [];
+  contacted = () => 0.02;
   vi.stubEnv("SARVAM_API_KEY", "test-key");
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/v2/systemone")) {
+      const noul = contacted((JSON.parse(String(init.body)) as { state: string }).state);
+      return new Response(JSON.stringify({ answers: { contacted: { noul } } }), { status: noul === null ? 500 : 200 });
+    }
     asked.push(JSON.parse(String(init.body)) as Chat);
     const next = answers.shift();
     if (!next) throw new Error("Asked Sarvam more often than expected");
@@ -71,7 +79,7 @@ afterEach(() => {
 
 const plan = (text = "Amazon ka refund nahi aaya, aur Airtel ka bill zyada hai") =>
   createLiveSarvamAdapters().llm.decomposeTasks({ text, language: "hinglish", documentContext: null, simplicityPref: 0.42 });
-const rewrite = (currentMessage = "My refund is late.") =>
+const rewrite = (currentMessage: string | null = "My refund is late.") =>
   createLiveSarvamAdapters().llm.generateDraft({
     taskTitle: "Get the Swiggy refund",
     category: "refund_dispute",
@@ -177,6 +185,49 @@ describe("Plans from Sarvam 105B", () => {
     const sent = asked[1]?.messages[1]?.content ?? "";
     expect(sent).toContain("Mera Amazon refund nahi aaya");
     expect(sent).not.toContain("Your refund is late.");
+  });
+
+  describe("when 105B plans a call and forgets the message", () => {
+    const NOTHING_ABOUT_CALLS = /This message is the first that they hear of it, so it says nothing about calls/;
+    /** What 105B is told when it writes the messages that are missing, one for each of these tasks. */
+    async function askedToWrite(note: string, ...titles: string[]) {
+      const [first] = PLAN.tasks;
+      const written = { body: answer({ subject: null, body: "Namaste, mere bill mein ₹2,200 do baar laga hai." }) };
+      answers = [{ body: answer({ tasks: titles.map((title) => ({ ...first, title, vendorName: title.split(" ")[0], draft: null })) }) }, ...titles.map(() => written)];
+      const { tasks } = await plan(note);
+      expect(tasks.map((t) => t.draft?.body)).toEqual(titles.map(() => "Namaste, mere bill mein ₹2,200 do baar laga hai."));
+      return titles.map((title) => asked.slice(1).find((a) => a.messages[1]?.content.includes(`"taskTitle":"${title}"`))?.messages[0]?.content ?? "");
+    }
+
+    it("keeps a call that the person still has to make out of it, because \"I have to call them\" became \"I called them\"", async () => {
+      const [prompt] = await askedToWrite("Apollo ko 27 December tak call karke ₹2,200 ka duplicate charge hatwana hai", "Apollo bill");
+      expect(prompt).toMatch(NOTHING_ABOUT_CALLS);
+    });
+
+    it("lets it say that the person called when they did", async () => {
+      contacted = () => 0.95;
+      const [prompt] = await askedToWrite("Apollo ko do baar call kiya, ₹2,200 abhi bhi bill mein hai", "Apollo bill");
+      expect(prompt).not.toMatch(NOTHING_ABOUT_CALLS);
+    });
+
+    it("asks about each task, because \"called Swiggy twice\" counted for the dentist in the same note too", async () => {
+      contacted = (state) => (/^Task: Swiggy refund \| Company or office: Swiggy \| Note: Swiggy ko do baar/.test(state) ? 0.95 : 0.1);
+      const [swiggy, dentist] = await askedToWrite("Swiggy ko do baar call kiya. Dentist ko bhi call karna hai", "Swiggy refund", "Dentist appointment");
+      expect(swiggy).not.toMatch(NOTHING_ABOUT_CALLS);
+      expect(dentist).toMatch(NOTHING_ABOUT_CALLS);
+    });
+
+    it("claims no call when Prism is down, and doesn't lose the plan over it", async () => {
+      contacted = () => null;
+      const [prompt] = await askedToWrite("Apollo ko do baar call kiya", "Apollo bill");
+      expect(prompt).toMatch(NOTHING_ABOUT_CALLS);
+    });
+
+    it("does the same on the task page, when there is no message to start from", async () => {
+      answers = [{ body: answer({ subject: null, body: "வணக்கம்" }) }];
+      await rewrite(null);
+      expect(asked[0]?.messages[0]?.content).toMatch(NOTHING_ABOUT_CALLS);
+    });
   });
 
   it("puts a booking number right that 105B lost halfway, because it ran into the year 2026", async () => {
