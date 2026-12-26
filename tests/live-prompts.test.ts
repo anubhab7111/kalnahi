@@ -159,6 +159,12 @@ describe("Live prompts", () => {
     // Told so directly at turn 3, it wouldn't even play the request for an OTP.
     expect(await lastMessage(3)).toBe("OTP nahi milega.\n\n(Answer in Hindi, in Devanagari script.)");
   });
+
+  it("has the AI company answer and close the call once it gave in, instead of giving in again", async () => {
+    await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "hi", turnNumber: 5, history: [{ speaker: "agent", text: "Refund kab aayega?" }] });
+    expect(sent[0]?.content).toMatch(/same ticket ID.*close the call/);
+    expect(sent.map((m) => m.content).join()).not.toMatch(/OTP/);
+  });
 });
 
 describe("What Prism says about a line on a call", () => {
