@@ -8,6 +8,8 @@ export interface PrismScores {
   financialCommitment: number;
   retentionStall: number;
   coercionOrUrgency: number;
+  /** They want something done on the phone: an app, the screen, an approval, a scan, a link. */
+  deviceControl: number;
   goalAlignment: number;
   confidence: number;
   /** The work goes ahead without any OTP, PIN or card details. Missing when Prism didn't answer. */
@@ -45,6 +47,7 @@ function agreesToGoWithout(said: string, translation: string | null, scores: Pri
 export type FirewallAction = "ALLOW" | "ASK_USER" | "HARD_BLOCK";
 export type FirewallRiskCategory =
   | "sensitive_data_request"
+  | "device_control"
   | "financial_commitment"
   | "retention_stall"
   | "coercion_or_urgency"
@@ -75,7 +78,9 @@ export function evaluateFirewallVerdict(
 
   const merged: PrismScores = { ...prismScores };
   for (const hit of deterministicHits) {
-    if (hit.category === "sensitive_data_request") {
+    if (hit.category === "device_control") {
+      merged.deviceControl = Math.max(merged.deviceControl, hit.floorProbability);
+    } else if (hit.category === "sensitive_data_request") {
       if (!givesIn) merged.sensitiveDataRequest = Math.max(merged.sensitiveDataRequest, hit.floorProbability);
     } else if (hit.category === "coercion_or_urgency") {
       merged.coercionOrUrgency = Math.max(merged.coercionOrUrgency, hit.floorProbability);
@@ -88,9 +93,22 @@ export function evaluateFirewallVerdict(
   merged.financialCommitment = clamp01(merged.financialCommitment);
   merged.retentionStall = clamp01(merged.retentionStall);
   merged.coercionOrUrgency = clamp01(merged.coercionOrUrgency);
+  merged.deviceControl = clamp01(merged.deviceControl);
   merged.goalAlignment = clamp01(merged.goalAlignment);
 
   // Hard-block rules (non-negotiable safety gate)
+  // First, because "no OTP needed, just install AnyDesk" is about the phone and not about the OTP.
+  if (deterministicHits.some((hit) => hit.category === "device_control")) {
+    return {
+      action: "HARD_BLOCK",
+      primaryCategory: "device_control",
+      probability: merged.deviceControl,
+      thresholdUsed: policy.hardBlockThreshold,
+      reason: "They want to see or control your phone. KalNahi has said nothing and is waiting for you.",
+      scores: merged,
+    };
+  }
+
   if (merged.sensitiveDataRequest >= policy.hardBlockThreshold) {
     return {
       action: "HARD_BLOCK",
@@ -121,6 +139,17 @@ export function evaluateFirewallVerdict(
       probability: merged.financialCommitment,
       thresholdUsed: policy.confirmThreshold,
       reason: "They brought up money or a part settlement. KalNahi won't agree to anything without you.",
+      scores: merged,
+    };
+  }
+
+  if (merged.deviceControl >= policy.confirmThreshold) {
+    return {
+      action: "ASK_USER",
+      primaryCategory: "device_control",
+      probability: merged.deviceControl,
+      thresholdUsed: policy.confirmThreshold,
+      reason: "They want you to do something on your phone, such as open, approve or scan something. Check it first.",
       scores: merged,
     };
   }

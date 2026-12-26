@@ -79,6 +79,7 @@ const CALM: PrismScores = {
   financialCommitment: 0.04,
   retentionStall: 0.05,
   coercionOrUrgency: 0.02,
+  deviceControl: 0.02,
   goalAlignment: 0.95,
   confidence: 0.96,
 };

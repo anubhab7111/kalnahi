@@ -319,7 +319,7 @@ export default function TaskPage() {
           Sarvam Prism scores every line the other side says. KalNahi checks with you at{" "}
           <strong className="font-bold">{percent(uiPolicy.confirmThreshold)}</strong> risk and stops at{" "}
           <strong className="font-bold">{percent(uiPolicy.hardBlockThreshold)}</strong>. An OTP or PIN stops the call whatever the score,
-          unless they agree to go on without it.
+          unless they agree to go on without it. So does an app that shows them your screen, such as AnyDesk.
         </p>
       </section>
 

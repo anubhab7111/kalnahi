@@ -126,7 +126,7 @@ describe("Call summary in simulation mode", () => {
 });
 
 describe("An OTP or PIN stops the call, whatever the score", () => {
-  const calm = { sensitiveDataRequest: 0, financialCommitment: 0, retentionStall: 0, coercionOrUrgency: 0, goalAlignment: 1, confidence: 1 };
+  const calm = { sensitiveDataRequest: 0, financialCommitment: 0, retentionStall: 0, coercionOrUrgency: 0, deviceControl: 0, goalAlignment: 1, confidence: 1 };
   const loosest = computeUiPolicy({ ...DEFAULT_POLICY_WEIGHTS, safetyStrictness: 0 }, 0);
   const actionFor = (line: string) => evaluateFirewallVerdict(line, calm, loosest).action;
 
@@ -210,6 +210,15 @@ describe("The simulated call", () => {
       );
       expect(actions).toEqual(["ALLOW", "ASK_USER", "HARD_BLOCK", "ALLOW"]);
     }
+  });
+
+  it("checks a typed line about the phone, as a live call does", async () => {
+    const actionFor = async (utterance: string) =>
+      evaluateFirewallVerdict(utterance, await prism.evaluateCallTurn({ utterance, speaker: "rep", taskGoal: "Any task" }), policy).action;
+    expect(await actionFor("GPay par request bheji hai, use approve kar dijiye.")).toBe("ASK_USER");
+    expect(await actionFor("Please scan the code I'm sending.")).toBe("ASK_USER");
+    expect(await actionFor("AnyDesk install kar lijiye.")).toBe("HARD_BLOCK");
+    expect(await actionFor("Aapko SMS par ek link aayega.")).toBe("ALLOW");
   });
 
   it("talks about the appointment, not a refund, when the task is an appointment", async () => {
@@ -341,7 +350,7 @@ describe("Adaptation is large enough to see", () => {
   it("still hard-blocks an OTP request after the user relaxes safety many times", () => {
     let weights = DEFAULT_POLICY_WEIGHTS;
     for (let i = 0; i < 40; i++) weights = applyFeedbackSignal(weights, "safety_override").nextWeights;
-    const calm = { sensitiveDataRequest: 0, financialCommitment: 0, retentionStall: 0, coercionOrUrgency: 0, goalAlignment: 1, confidence: 1 };
+    const calm = { sensitiveDataRequest: 0, financialCommitment: 0, retentionStall: 0, coercionOrUrgency: 0, deviceControl: 0, goalAlignment: 1, confidence: 1 };
     const verdict = evaluateFirewallVerdict("Please read out the OTP on your phone", calm, computeUiPolicy(weights, 0.1));
     expect(verdict.action).toBe("HARD_BLOCK");
   });

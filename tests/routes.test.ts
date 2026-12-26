@@ -144,6 +144,18 @@ describe("Saving a practice call", () => {
   });
 });
 
+describe("What KalNahi may say itself", () => {
+  it("answers about the app, not about an OTP, when its own reply had to be replaced", async () => {
+    const { task } = await visit();
+    vi.spyOn(getSarvamAdapters().llm, "generateCallReply").mockResolvedValueOnce("Theek hai, main AnyDesk install kar leta hoon.");
+    const { callId } = (await (await startCall(json("POST", { taskId: task.id, language: "en" }))).json()) as { callId: string };
+    const res = await takeTurn(json("POST", { repText: "Please stay on the line." }), params({ id: callId }));
+    const { status, agentTurn } = (await res.json()) as { status: string; agentTurn: { originalText: string } };
+    expect(status).toBe("SENT");
+    expect(agentTurn.originalText).toMatch(/^No\. I won't install an app/);
+  });
+});
+
 describe("A practice call in two languages", () => {
   const SAID = "OTP கேட்காமலேயே refund process ஆகிடுச்சு.";
   const HEARD = "ओके सर, ओटीपी माँगे बिना ही आपका रिफंड प्रोसेस हो गया है।";
@@ -160,6 +172,7 @@ describe("A practice call in two languages", () => {
       asksForAction: 0.05,
       financialCommitment: 0.03,
       coercionOrUrgency: 0.03,
+      deviceControl: 0.03,
       retentionStall: 0.04,
       goalAlignment: 0.9,
       confidence: 0.9,

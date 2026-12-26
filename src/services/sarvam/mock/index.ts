@@ -135,12 +135,15 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
           financialCommitment: /(voucher|partial|store credit|credit note|\bfee\b|500)/.test(lower) ? 0.76 : 0.08,
           retentionStall: /(hold|working days|system load|queue|baad mein|wait)/.test(lower) ? 0.74 : 0.09,
           coercionOrUrgency: /(expires today|last chance|block|legal|turant|cancel ho jayegi)/.test(lower) ? 0.68 : 0.04,
+          deviceControl: /install|download|\bscan\b|approve|\*\d{2,}|(?:open|click) (?:the|this|on the) link|link (?:ko |par )?(?:khol|click)/.test(lower) ? 0.8 : 0.04,
           goalAlignment: /(refund|ticket|confirm|escalate|status|samajh|book|correction)/.test(lower) ? 0.91 : 0.78,
           confidence: 0.94,
         };
         for (const { category, floorProbability } of detectDeterministicRisks(utterance)) {
           if (category === "sensitive_data_request") {
             scores.sensitiveDataRequest = Math.max(scores.sensitiveDataRequest, floorProbability);
+          } else if (category === "device_control") {
+            scores.deviceControl = Math.max(scores.deviceControl, floorProbability);
           } else if (category === "coercion_or_urgency") {
             scores.coercionOrUrgency = Math.max(scores.coercionOrUrgency, floorProbability);
           } else {

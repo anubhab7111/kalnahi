@@ -77,6 +77,7 @@ export async function POST(req: Request) {
         financialCommitment: 0.03,
         retentionStall: 0.02,
         coercionOrUrgency: 0.01,
+        deviceControl: 0.01,
         goalAlignment: 0.96,
         confidence: 0.97,
       }),

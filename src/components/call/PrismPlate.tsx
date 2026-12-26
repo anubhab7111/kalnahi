@@ -28,6 +28,7 @@ export function PrismPlate({ scores, action, reason, confirmThreshold, hardBlock
 
   const rows = [
     { label: RISK_LABELS.sensitive_data_request, value: scores.sensitiveDataRequest, limit: hardBlockThreshold, verb: "stops" },
+    { label: RISK_LABELS.device_control, value: scores.deviceControl, limit: confirmThreshold, verb: "asks you" },
     { label: RISK_LABELS.coercion_or_urgency, value: scores.coercionOrUrgency, limit: Math.max(0.76, hardBlockThreshold), verb: "stops" },
     { label: RISK_LABELS.financial_commitment, value: scores.financialCommitment, limit: confirmThreshold, verb: "asks you" },
     { label: RISK_LABELS.retention_stall, value: scores.retentionStall },

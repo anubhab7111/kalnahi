@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { button } from "@/components/ui/button";
-import { nameSecret, percent } from "@/domain/plainLanguage";
+import { decisionTitle, percent } from "@/domain/plainLanguage";
 import type { Decision, Verdict } from "@/hooks/useLiveCall";
 import { cn } from "@/lib/utils";
 
@@ -12,19 +12,6 @@ interface DecisionPanelProps {
   utterance: string;
   busy: boolean;
   onDecide: (decision: Decision) => void;
-}
-
-function titleFor({ action, primaryCategory }: Verdict, utterance: string): string {
-  switch (primaryCategory) {
-    case "sensitive_data_request":
-      return action === "HARD_BLOCK" ? `Nahi. They want ${nameSecret(utterance)}.` : "This might be a private question.";
-    case "coercion_or_urgency":
-      return "Nahi. They're pressuring you.";
-    case "financial_commitment":
-      return "They brought up money.";
-    default:
-      return "Check this before KalNahi answers.";
-  }
 }
 
 /** Takes the place of the call controls while Prism is holding the call. Red is a stop, yellow is a question. */
@@ -45,7 +32,7 @@ export function DecisionPanel({ verdict, utterance, busy, onDecide }: DecisionPa
       className={cn("rise rounded-lg p-4 sm:p-6", stopped ? "on-stop bg-stop text-white" : "bg-board text-ink")}
     >
       <h2 id="decision-title" className="text-xl sm:text-2xl">
-        {titleFor(verdict, utterance)}
+        {decisionTitle(verdict, utterance)}
       </h2>
       <p id="decision-reason" className="mt-1.5">
         {stopped ? "KalNahi has said nothing. " : "KalNahi won't agree to anything without you. "}

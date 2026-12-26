@@ -220,7 +220,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       outboundVerdict.action === "HARD_BLOCK"
         ? buildRefusal({
             language: lang,
-            riskCategory: "sensitive_data_request",
+            riskCategory: outboundVerdict.primaryCategory === "device_control" ? "device_control" : "sensitive_data_request",
             taskCategory: task.category as TaskCategory,
             amountInr: task.amountInr,
           })

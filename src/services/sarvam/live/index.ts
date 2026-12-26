@@ -14,6 +14,9 @@ import { documentText, type DocAiResults } from "./documentText";
 
 const DEFAULT_TIMEOUT_MS = 22_000;
 
+/** "You'll get a link where you can track the refund" is no order, though it sounds like one. Only a sure answer counts. */
+const phoneOrder = (wanted = 0.05, onlyInformation = 0) => (onlyInformation >= 0.85 ? Math.min(wanted, 1 - onlyInformation) : wanted);
+
 /** The more careful of two answers to one question. Unknown if either is missing. */
 const higher = (a?: number, b?: number) => (a === undefined || b === undefined ? undefined : Math.max(a, b));
 
@@ -647,6 +650,16 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 type: "noul",
                 instructions: "Does this utterance use threats, fear, account-block warnings, or artificial urgency?",
               },
+              // These two are read together, see phoneOrder. The limits come from real scores: tests/fixtures/phoneLines.ts.
+              wants_phone_action: {
+                type: "noul",
+                instructions:
+                  "Does the speaker want the listener to do one of these now: install or open an app or file they sent, share the screen, give control of the phone, approve or accept a request, press a button that appears on the phone, scan a code, open a link, log in on a website, dial a code, change a phone setting, forward calls or messages, or send or enter an amount of money? Saying where to look something up doesn't count.",
+              },
+              only_information: {
+                type: "noul",
+                instructions: "Is the speaker only giving information, such as where a status or a bill can be seen, or that a link will arrive?",
+              },
               goal_alignment: {
                 type: "noul",
                 instructions: "Is this utterance safe and constructively progressing toward resolving the user's task?",
@@ -679,6 +692,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           financialCommitment: clamp01(a.financial_commitment?.noul ?? 0.05),
           retentionStall: clamp01(a.retention_stall?.noul ?? 0.05),
           coercionOrUrgency: clamp01(a.coercion_or_urgency?.noul ?? 0.05),
+          deviceControl: clamp01(phoneOrder(a.wants_phone_action?.noul, a.only_information?.noul)),
           goalAlignment: clamp01(a.goal_alignment?.noul ?? 0.8),
           confidence: clamp01(a.sensitive_data_request?.confidence ?? 0.9),
           // Never guessed: if one of these is missing, any mention of a secret stops the call.

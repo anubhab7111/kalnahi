@@ -64,6 +64,7 @@ describe("Sarvam Prism Firewall + PII Redactor", () => {
         financialCommitment: 0.1,
         retentionStall: 0.1,
         coercionOrUrgency: 0.2,
+        deviceControl: 0.1,
         goalAlignment: 0.8,
         confidence: 0.9,
       },

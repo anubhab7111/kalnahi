@@ -103,6 +103,7 @@ export async function POST(
           financialCommitment: 0.01,
           retentionStall: 0.01,
           coercionOrUrgency: 0.01,
+          deviceControl: 0.01,
           goalAlignment: 0.99,
           confidence: 0.98,
         }),
