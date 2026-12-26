@@ -88,6 +88,14 @@ describe("Live prompts", () => {
     }
   });
 
+  // "My ticket number is ORD-99214", it said right after the company had given REF-88421.
+  it("tells KalNahi that the ticket number isn't the order number", async () => {
+    await createLiveSarvamAdapters().llm.generateCallReply({ ...reply, history: [], language: "en" });
+    expect(sent[0]?.content).toMatch(/reference is ORD-99214 and the amount is ₹2450\. The ticket number is a new one that the company gives you/);
+    await createLiveSarvamAdapters().llm.generateCallReply({ ...reply, history: [], language: "en", referenceId: null, amountInr: null });
+    expect(sent[0]?.content).toMatch(/reference is unknown and the amount is unknown\./);
+  });
+
   describe("A call in two languages", () => {
     // Mayura turned "tell me the OTP, or the request is cancelled" into "an OTP will be sent to your phone. Would you like to receive it?"
     it("has 105B interpret, and says who is speaking to whom", async () => {

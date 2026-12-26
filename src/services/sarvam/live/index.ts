@@ -316,7 +316,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       async generateCallReply({ taskTitle, vendorName, referenceId, amountInr, language, negotiationTone, history, latestRepText, retentionStallDetected, sessionAffinityId }) {
         const system = [
           `You are KalNahi, on a live phone call with ${vendorName ?? "a company"}. You speak for a customer, about "${taskTitle}".`,
-          `Reference: ${referenceId ?? "none"}. Amount: ${amountInr ? `₹${amountInr}` : "none"}. You know nothing else, so never make up a fact.`,
+          `The customer's reference is ${referenceId ?? "unknown"} and the amount is ${amountInr ? `₹${amountInr}` : "unknown"}. The ticket number is a new one that the company gives you on this call. You know nothing else, so never make up a fact.`,
           `Reply only in ${languageForPrompt(language)}, with a natural Indian spoken cadence, even if the other side speaks another language. Tone: ${negotiationTone}.`,
           retentionStallDetected
             ? "They are stalling. Stay polite and firm, and ask for a ticket number and a definite date."
