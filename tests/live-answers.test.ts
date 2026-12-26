@@ -162,8 +162,9 @@ describe("Plans from Sarvam 105B", () => {
     ["Please refund me.\n\nSincerely,\nYou", "Please refund me.\n\nSincerely,"],
     ["Please refund me.\n\nSincerely, You", "Please refund me.\n\nSincerely"],
     ["Please refund me.\n\nRegards,\nYour Name", "Please refund me.\n\nRegards,"],
+    ["Please refund me.\n\nSincerely,\nI", "Please refund me.\n\nSincerely,"],
     ["Please refund me.\n\nThank you", "Please refund me.\n\nThank you"],
-  ])("never signs a message as \"You\", which is what KalNahi calls the person: %j", async (body, wanted) => {
+  ])("never signs a message as \"You\" or \"I\", because it doesn't know the person's name: %j", async (body, wanted) => {
     const [first] = PLAN.tasks;
     answers = [{ body: answer({ tasks: [{ ...first, draft: { channel: "email", subject: null, body } }] }) }];
     expect((await plan()).tasks[0]?.draft?.body).toBe(wanted);
