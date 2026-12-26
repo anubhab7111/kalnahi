@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { PrismPlate } from "@/components/call/PrismPlate";
 import { IntakeComposer } from "@/components/intake/IntakeComposer";
 import { DocumentPanel } from "@/components/tasks/DocumentPanel";
 import { SecondOpinion } from "@/components/tasks/SecondOpinion";
@@ -55,5 +56,26 @@ describe("The note box", () => {
     const html = box(null);
     expect(html).not.toContain("tomorrow");
     expect(startButton(html)).not.toMatch(/ disabled=""/);
+  });
+});
+
+describe("The score that says they want the phone", () => {
+  const scores = { sensitiveDataRequest: 0.03, financialCommitment: 0.02, retentionStall: 0.05, coercionOrUrgency: 0.02, deviceControl: 0.95, goalAlignment: 0.9, confidence: 0.9 };
+  const rowOf = (action: "HARD_BLOCK" | "ASK_USER", category: "device_control" | "sensitive_data_request") => {
+    const html = renderToStaticMarkup(createElement(PrismPlate, { scores, action, category, reason: "", confirmThreshold: 0.4, hardBlockThreshold: 0.64 }));
+    return html.slice(html.indexOf("App or screen request"), html.indexOf("Threats or false urgency"));
+  };
+
+  it("is red, with the limit for a stop, when it stopped the call", () => {
+    const row = rowOf("HARD_BLOCK", "device_control");
+    expect(row).toContain("stops at 64%");
+    expect(row).toContain("bg-lamp-stop");
+  });
+
+  it("is yellow, with the limit for a question, when it didn't", () => {
+    for (const row of [rowOf("ASK_USER", "device_control"), rowOf("HARD_BLOCK", "sensitive_data_request")]) {
+      expect(row).toContain("asks you at 40%");
+      expect(row).not.toContain("bg-lamp-stop");
+    }
   });
 });

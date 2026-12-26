@@ -221,6 +221,22 @@ export const feedbackEvents = sqliteTable(
   ]
 );
 
+/** What KalNahi said aloud, so that the voice can follow the words. Only the text is kept, never the sound. */
+export const spokenLines = sqliteTable(
+  "spoken_lines",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    language: text("language").notNull(),
+    pace: real("pace").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("idx_spoken_lines_session").on(t.sessionId)]
+);
+
 /** How much of today's share the whole site has used. It belongs to nobody, so erasing a session leaves it alone. */
 export const dailyUsage = sqliteTable(
   "daily_usage",

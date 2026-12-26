@@ -57,6 +57,7 @@ export function ListenButton({
       if (!mounted.current) return;
       setPhase("speaking");
       const result = await playAudioResponse(spoken, () => mounted.current && setPhase("idle"));
+      if (result === "stopped") return;
       setPlayed(true);
       if (result !== "playing") onSilent?.("This browser has no voice for that language. The text is on the page.");
       if (isReplay) onReplayed?.();

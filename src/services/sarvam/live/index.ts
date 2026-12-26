@@ -1,7 +1,5 @@
 import { ZodError, type z } from "zod";
-import { PAUSED, noteCreditsGone } from "@/lib/dailyLimit";
 import { AppError } from "@/lib/errors";
-import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { clamp01, indiaDay } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
@@ -12,8 +10,8 @@ import { ownWords } from "../ownWords";
 import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
 import { documentText, type DocAiResults } from "./documentText";
-
-const DEFAULT_TIMEOUT_MS = 22_000;
+import { sarvamFetch } from "./request";
+import { streamVoice } from "./voice";
 
 /** "You'll get a link where you can track the refund" is no order, though it sounds like one. Only a sure answer counts. */
 const phoneOrder = (wanted = 0.05, onlyInformation = 0) => (onlyInformation >= 0.85 ? Math.min(wanted, 1 - onlyInformation) : wanted);
@@ -34,53 +32,6 @@ function extractJsonObject(raw: string): string {
   const end = raw.lastIndexOf("}");
   if (start >= 0 && end > start) return raw.slice(start, end + 1);
   return raw.trim();
-}
-
-async function sarvamFetch<T>(
-  path: string,
-  init: RequestInit,
-  options?: { timeoutMs?: number; sessionAffinityId?: string }
-): Promise<T> {
-  const env = getEnv();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-
-  const headers = new Headers(init.headers);
-  headers.set("api-subscription-key", env.SARVAM_API_KEY);
-  if (options?.sessionAffinityId) {
-    headers.set("x-session-affinity", options.sessionAffinityId);
-  }
-
-  try {
-    const res = await fetch(`${env.SARVAM_BASE_URL}${path}`, {
-      ...init,
-      headers,
-      signal: controller.signal,
-    });
-
-    // 402: the credits are gone. 403: the key is refused. Nothing live works after either, so the whole site takes a rest.
-    if (res.status === 402 || res.status === 403) {
-      logger.error("sarvam_account_unusable", { path, status: res.status });
-      await noteCreditsGone();
-      throw new AppError("SARVAM_CREDITS_EXHAUSTED", PAUSED, 402);
-    }
-    if (res.status === 429) {
-      throw new AppError("RATE_LIMITED", "Sarvam API rate limit reached. Please retry in a few seconds.", 429, true);
-    }
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      logger.error("sarvam_http_error", { path, status: res.status, body: errBody.slice(0, 300) });
-      throw new AppError("SARVAM_UPSTREAM_ERROR", `Sarvam API returned HTTP ${res.status}.`, 502, true);
-    }
-
-    return (await res.json()) as T;
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    logger.error("sarvam_fetch_failed", { path, error: err instanceof Error ? err.message : "unknown" });
-    throw new AppError("SARVAM_UPSTREAM_ERROR", "Could not reach Sarvam AI. Please retry.", 502, true);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 interface ChatCompletionResponse {
@@ -112,10 +63,6 @@ interface SttResponse {
   language_code?: string;
 }
 
-interface TtsResponse {
-  audios?: string[];
-}
-
 interface DictateApiResponse {
   request_id?: string;
   model?: string;
@@ -128,17 +75,6 @@ interface DictateApiResponse {
 
 interface TranslateResponse {
   translated_text?: string;
-}
-
-function speakerForLanguage(lang: SupportedLanguage): string {
-  switch (lang) {
-    case "hi":
-      return "ishita_hi_devotional";
-    case "hinglish":
-      return "shubh_enhi_ads";
-    default:
-      return "simran_en_customer";
-  }
 }
 
 /** Models follow a language name better than a code, and Hinglish needs its script spelled out. */
@@ -791,29 +727,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         };
       },
 
-      async synthesize({ text, language, pace }) {
-        const clampedPace = Math.max(0.5, Math.min(2.0, pace));
-        const res = await sarvamFetch<TtsResponse>("/text-to-speech", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: text.slice(0, 2400),
-            target_language_code: LANGUAGE_TO_BCP47[language],
-            model: "bulbul:v4-flash",
-            speaker: speakerForLanguage(language),
-            pace: clampedPace,
-            speech_sample_rate: 22050,
-          }),
-        });
-
-        const firstAudio = res.audios?.[0] ?? null;
-        return {
-          audioBase64: firstAudio,
-          mimeType: "audio/wav",
-          durationMs: Math.min(25000, Math.max(1500, Math.round((text.length * 62) / clampedPace))),
-          mockFallback: !firstAudio,
-        };
-      },
+      stream: streamVoice,
     },
 
     translate: {

@@ -74,7 +74,7 @@ function scriptedOnceOver(live: SarvamAdapterSuite): SarvamAdapterSuite {
     prism: { ...live.prism, evaluateCallTurn: or(live.prism.evaluateCallTurn, prism.evaluateCallTurn) },
     translate: { translateText: or(live.translate.translateText, translate.translateText) },
     speech: {
-      synthesize: or(live.speech.synthesize, speech.synthesize),
+      stream: or(live.speech.stream, speech.stream),
       // The script can't hear, and a line that it made up would pass for the person's own.
       transcribe: async (input) => {
         try {

@@ -15,6 +15,7 @@ import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload";
 import { newId, nowIso } from "@/lib/utils";
+import { voiceFor } from "@/lib/voice";
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -171,7 +172,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
         status: verdict.action === "HARD_BLOCK" ? "BLOCKED" : "CONFIRM",
         repTurn: { ...repTurn, translatedText: repTranslatedForUser, repLanguage },
         agentTurn: null,
-        audio: null,
+        voice: null,
         firewall: {
           eventId: firewallEventRow?.id ?? null,
           action: verdict.action,
@@ -243,17 +244,17 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     // The other side hears KalNahi's reply in their own language.
     const agentTranslatedForRep = await relayLine(sarvam.llm, { text: safeReplyText, speaker: "agent", otherSide, from: lang, to: repLanguage });
 
-    const synth = await sarvam.speech.synthesize({
-      text: agentTranslatedForRep ?? safeReplyText,
-      language: agentTranslatedForRep ? repLanguage : lang,
-      pace: policy.voicePace,
-    });
+    const voice = await voiceFor(
+      sessionId,
+      { text: agentTranslatedForRep ?? safeReplyText, language: agentTranslatedForRep ? repLanguage : lang, pace: policy.voicePace },
+      sarvam
+    );
 
     return NextResponse.json({
       status: "SENT",
       repTurn: { ...repTurn, translatedText: repTranslatedForUser, repLanguage },
       agentTurn: { ...agentTurn, translatedText: agentTranslatedForRep, repLanguage },
-      audio: { ...synth, fallbackText: agentTranslatedForRep ?? safeReplyText },
+      voice,
       firewall: {
         eventId: firewallEventRow?.id ?? null,
         action: verdict.action,

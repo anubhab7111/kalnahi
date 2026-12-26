@@ -176,16 +176,8 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
         return { transcript, detectedLanguage: languageHint, durationMs: 4200 };
       },
 
-      async synthesize({ text }) {
-        await sleep(160);
-        // No recording: the browser's own voice reads the line instead.
-        return {
-          audioBase64: null,
-          mimeType: "audio/wav",
-          durationMs: Math.min(18000, Math.max(2000, text.length * 65)),
-          mockFallback: true,
-        };
-      },
+      /** No recording: the browser's own voice reads the line instead. */
+      stream: async () => null,
     },
 
     translate: {

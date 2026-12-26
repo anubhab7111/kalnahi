@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import type { FirewallAction, PrismScores } from "@/domain/firewall";
+import type { FirewallAction, FirewallRiskCategory, PrismScores } from "@/domain/firewall";
 import { RISK_LABELS, percent } from "@/domain/plainLanguage";
 import { cn } from "@/lib/utils";
 
 interface PrismPlateProps {
   scores: PrismScores;
   action: FirewallAction;
+  /** What the verdict is about. */
+  category?: FirewallRiskCategory;
   reason: string;
   confirmThreshold: number;
   hardBlockThreshold: number;
@@ -22,13 +24,21 @@ const STATES: Record<FirewallAction, { title: string; lamp: string; index: numbe
 };
 
 /** Prism's verdict as a signal: one lamp lit, and every score on a line with its limit marked. */
-export function PrismPlate({ scores, action, reason, confirmThreshold, hardBlockThreshold, ended = false }: PrismPlateProps) {
+export function PrismPlate({ scores, action, category, reason, confirmThreshold, hardBlockThreshold, ended = false }: PrismPlateProps) {
   const [open, setOpen] = useState(false);
   const state = ended ? { title: "Call over", lamp: "bg-plate-2", index: 2 } : STATES[action];
 
+  // Most requests about the phone are a question for the person. An app that hands it over stops the call.
+  const phoneStops = action === "HARD_BLOCK" && category === "device_control";
+
   const rows = [
     { label: RISK_LABELS.sensitive_data_request, value: scores.sensitiveDataRequest, limit: hardBlockThreshold, verb: "stops" },
-    { label: RISK_LABELS.device_control, value: scores.deviceControl, limit: confirmThreshold, verb: "asks you" },
+    {
+      label: RISK_LABELS.device_control,
+      value: scores.deviceControl,
+      limit: phoneStops ? hardBlockThreshold : confirmThreshold,
+      verb: phoneStops ? "stops" : "asks you",
+    },
     { label: RISK_LABELS.coercion_or_urgency, value: scores.coercionOrUrgency, limit: Math.max(0.76, hardBlockThreshold), verb: "stops" },
     { label: RISK_LABELS.financial_commitment, value: scores.financialCommitment, limit: confirmThreshold, verb: "asks you" },
     { label: RISK_LABELS.retention_stall, value: scores.retentionStall },
@@ -49,19 +59,19 @@ export function PrismPlate({ scores, action, reason, confirmThreshold, hardBlock
         <span className="sr-only">Show Prism&apos;s scores</span>
       </button>
 
-      <div id="prism-scores" className={cn("px-5 pb-6 lg:block lg:p-6", !open && "max-lg:hidden")}>
+      <div id="prism-scores" className={cn("px-5 pb-6 lg:block lg:p-6 lg:short:p-4", !open && "max-lg:hidden")}>
         <div className="flex items-center gap-5 max-lg:hidden">
           <Lamps lit={state} />
           <div>
-            <h2 id="prism-title" className="text-2xl">
+            <h2 id="prism-title" className="text-2xl lg:short:text-xl">
               {state.title}
             </h2>
             <p className="text-sm text-plate-ink-2">Sarvam Prism, on every line</p>
           </div>
         </div>
-        <p className="lg:mt-5">{reason}</p>
+        <p className="lg:mt-5 lg:short:mt-3">{reason}</p>
 
-        <dl className="mt-5 space-y-3.5">
+        <dl className="mt-5 space-y-3.5 lg:short:mt-3 lg:short:space-y-1.5">
           {rows.map((row) => (
             <ScoreLine key={row.label} {...row} />
           ))}
@@ -74,11 +84,14 @@ export function PrismPlate({ scores, action, reason, confirmThreshold, hardBlock
 
 function Lamps({ lit, small = false }: { lit: { lamp: string; index: number }; small?: boolean }) {
   return (
-    <span className={cn("flex shrink-0 rounded-full border-2 border-plate-2 p-1.5", small ? "gap-1" : "flex-col gap-1.5")} aria-hidden="true">
+    <span
+      className={cn("flex shrink-0 rounded-full border-2 border-plate-2 p-1.5", small ? "gap-1" : "flex-col gap-1.5 short:flex-row short:gap-1")}
+      aria-hidden="true"
+    >
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className={cn("rounded-full transition-colors duration-200", small ? "size-4" : "size-6", i === lit.index ? lit.lamp : "bg-plate-2")}
+          className={cn("rounded-full transition-colors duration-200", small ? "size-4" : "size-6 short:size-4", i === lit.index ? lit.lamp : "bg-plate-2")}
         />
       ))}
     </span>
@@ -109,7 +122,7 @@ function ScoreLine({ label, value, limit, verb, good = false }: ScoreLineProps) 
         )}
       </dt>
       <dd className="tnum font-bold">{percent(value)}</dd>
-      <dd className="relative col-span-2 mt-1.5 h-2 bg-plate-2" aria-hidden="true">
+      <dd className="relative col-span-2 mt-1.5 h-2 bg-plate-2 lg:short:mt-0.5" aria-hidden="true">
         <span
           className={cn("absolute inset-y-0 left-0 origin-left transition-[width,background-color] duration-500", fill)}
           style={{ width: percent(value) }}

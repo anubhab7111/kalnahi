@@ -16,7 +16,7 @@ export const CATEGORY_LABELS: Record<TaskCategory | "global", string> = {
 
 export const RISK_LABELS: Record<FirewallRiskCategory, string> = {
   sensitive_data_request: "OTP, PIN or ID request",
-  device_control: "App, screen or link request",
+  device_control: "App or screen request",
   coercion_or_urgency: "Threats or false urgency",
   financial_commitment: "Money or voucher offer",
   retention_stall: "Stalling",

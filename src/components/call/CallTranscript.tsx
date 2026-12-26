@@ -85,7 +85,7 @@ export function CallTranscript({ turns, language, otherSide, waitingFor, heldTur
                 </p>
               )}
 
-              {turn.audio &&
+              {turn.voice &&
                 (heldTurnId === turn.id ? (
                   <button type="button" onClick={() => onReplay(turn)} className={button("primary", "md", "mt-2")}>
                     <Volume2 className="size-5" aria-hidden="true" />

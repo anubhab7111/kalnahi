@@ -184,6 +184,15 @@ const BOOTSTRAP_STATEMENTS = [
     created_at TEXT NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_events_session ON feedback_events(session_id, created_at);`,
+  `CREATE TABLE IF NOT EXISTS spoken_lines (
+    id TEXT PRIMARY KEY NOT NULL,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    language TEXT NOT NULL,
+    pace REAL NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_spoken_lines_session ON spoken_lines(session_id);`,
   `CREATE TABLE IF NOT EXISTS daily_usage (
     day TEXT NOT NULL,
     kind TEXT NOT NULL,

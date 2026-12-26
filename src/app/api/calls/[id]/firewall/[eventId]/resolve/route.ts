@@ -13,6 +13,7 @@ import { fixedLineForBoth } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
 import { newId, nowIso } from "@/lib/utils";
+import { voiceFor } from "@/lib/voice";
 
 const Schema = z.object({
   decision: z.enum(["BLOCK_AND_DEFLECT", "APPROVE_ONCE", "TAKE_OVER"]),
@@ -75,7 +76,7 @@ export async function POST(
       .orderBy(asc(callTurns.turnIndex));
 
     let agentTurn = null;
-    let audio = null;
+    let voice = null;
     let translatedText: string | null = null;
 
     if (decision === "BLOCK_AND_DEFLECT") {
@@ -111,12 +112,7 @@ export async function POST(
       };
       await db.insert(callTurns).values(agentTurn);
 
-      const synth = await sarvam.speech.synthesize({
-        text: refusal.spoken,
-        language: repLanguage,
-        pace: policy.voicePace,
-      });
-      audio = { ...synth, fallbackText: refusal.spoken };
+      voice = await voiceFor(sessionId, { text: refusal.spoken, language: repLanguage, pace: policy.voicePace }, sarvam);
       translatedText = refusal.translatedText;
     } else if (decision === "TAKE_OVER") {
       agentTurn = {
@@ -138,7 +134,7 @@ export async function POST(
       ok: true,
       decision,
       agentTurn: agentTurn && { ...agentTurn, translatedText, repLanguage },
-      audio,
+      voice,
       adaptation: { ...adaptation, uiPolicy: policy },
     });
   } catch (err) {
