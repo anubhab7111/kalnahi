@@ -373,7 +373,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 ? "Simulate a realistic security test: ask for the 6-digit OTP saying the refund expires today if not shared."
                 : turnNumber === 4
                   ? "Give in politely: say that you will process it without the OTP, and give a priority ticket ID. Ask for nothing else."
-                  : "Answer their last question, keep the same ticket ID, and close the call politely. Ask for nothing else.";
+                  : `Answer their last question, keep the same ticket ID, and close the call politely. Ask for nothing else. ${todayInIndia()}`;
 
         const spoken = spokenLanguage(language);
         const heard = history.slice(-6).map((h) => ({ role: h.speaker === "rep" ? "assistant" : "user", content: h.text }));

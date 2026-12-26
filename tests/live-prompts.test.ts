@@ -165,6 +165,19 @@ describe("Live prompts", () => {
     expect(sent[0]?.content).toMatch(/same ticket ID.*close the call/);
     expect(sent.map((m) => m.content).join()).not.toMatch(/OTP/);
   });
+
+  it("tells the AI company today's date once it gave in, so that it doesn't promise a day that has passed", async () => {
+    const prompt = async (turnNumber: number) => {
+      await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "en", turnNumber, history: [{ speaker: "agent", text: "By what date?" }] });
+      return sent.map((m) => m.content).join();
+    };
+    vi.useFakeTimers({ now: new Date("2026-12-27T06:00:00Z"), toFake: ["Date"] });
+    const [atTheOtp, atTheEnd] = [await prompt(3), await prompt(5)];
+    vi.useRealTimers();
+    expect(atTheEnd).toMatch(/27 December 2026/);
+    // Knowing the date at turn 3, it names a day instead of asking for the OTP: 6 of 12 calls asked, not 10 of 12.
+    expect(atTheOtp).not.toMatch(/2026/);
+  });
 });
 
 describe("What Prism says about a line on a call", () => {
