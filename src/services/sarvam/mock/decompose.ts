@@ -1,6 +1,7 @@
 import type { SupportedLanguage, TaskCategory } from "@/domain/policyEngine";
 import { formatInr } from "@/lib/utils";
 import type { DecomposedTaskItem, ParsedDocumentResult, TaskDecompositionResult } from "../types";
+import { ownWords } from "../ownWords";
 import { writeDraft } from "./drafts";
 
 const CATEGORY_WORDS: ReadonlyArray<[RegExp, TaskCategory]> = [
@@ -158,12 +159,7 @@ export function decompose(input: {
   simplicityPref: number;
 }): TaskDecompositionResult {
   const doc = input.documentContext ?? null;
-  // The route adds the document's summary to the note. Only the person's own words are split.
-  const own = input.text
-    .split("\n")
-    .filter((line) => !doc || !line.includes(doc.plainSummary))
-    .join("\n")
-    .trim();
+  const own = ownWords(input.text, doc);
 
   const parts = own
     .split(/\b(?:and also|aur sath hi|and then|plus|and|aur)\b|;/i)

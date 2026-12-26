@@ -101,8 +101,12 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 /**
  * The last day that is still in time. 105B reads a deadline well but can't count: on a Saturday it took "by Friday"
  * for the day before, and "before March" for 31 March. So it only says what the words name, and this counts.
+ * "Before 28 December" on a bill that is due on the 28th is that last day (`printed`), and not the day before.
  */
-function lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.output<typeof task>, "dueWords" | "dueBefore" | "dueWeekday" | "dueDate">) {
+function lastDayInTime(
+  { dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.output<typeof task>, "dueWords" | "dueBefore" | "dueWeekday" | "dueDate">,
+  printed?: string | null
+) {
   const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()));
   const weekday = WEEKDAYS.indexOf(dueWeekday?.toLowerCase() ?? "");
   let named = new Date(dueDate?.length === 7 ? `${dueDate}-01` : (dueDate ?? NaN));
@@ -116,14 +120,15 @@ function lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.outp
     named = lasts = new Date(today.getTime() + ((weekday - today.getUTCDay() + 7) % 7 || 7) * DAY_MS);
   }
   if (Number.isNaN(named.getTime())) return null;
-  return (dueBefore ? new Date(named.getTime() - DAY_MS) : lasts).toISOString();
+  const isPrinted = named.toISOString().slice(0, 10) === printed?.slice(0, 10);
+  return (dueBefore && !isPrinted ? new Date(named.getTime() - DAY_MS) : lasts).toISOString();
 }
 
 /**
  * A plan made from this note and document. Left to itself, 105B gives almost every task a deadline, and any two
  * tasks a reason to belong together, so it has to quote the words that say so. Without real words, both are dropped.
  */
-export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
+export const planFrom = (source: string, printed?: string | null): Shape<TaskDecompositionResult> => {
   const named = (words: string | null) => words !== null && squash(source).includes(squash(words));
   const plan = z.object({
     tasks: z
@@ -133,7 +138,7 @@ export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
           const nextAction = t.nextAction || (t.steps[0]?.title ?? t.title);
           return {
             ...t,
-            dueDate: named(dueWords) ? lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }) : null,
+            dueDate: named(dueWords) ? lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }, printed) : null,
             memorySummary,
             nextAction,
             spokenScript: t.spokenScript || `${memorySummary} ${nextAction}`,

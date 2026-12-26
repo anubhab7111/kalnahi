@@ -5,6 +5,7 @@ import { documents, drafts, memoryCards, taskLinks, taskSteps, tasks } from "@/d
 import { LanguageCodeSchema } from "@/domain/languages";
 import { getPolicyWeights, recordFeedbackAndAdapt } from "@/db/repositories";
 import { getSarvamAdapters } from "@/services/sarvam";
+import { documentLine } from "@/services/sarvam/ownWords";
 import type { ParsedDocumentResult } from "@/services/sarvam/types";
 import type { SupportedLanguage } from "@/domain/policyEngine";
 import { AppError, errorResponse } from "@/lib/errors";
@@ -138,7 +139,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const combinedText = [text, transcribedText, parsedDoc ? `${parsedDoc.vendorName ?? ""} ${parsedDoc.plainSummary}` : ""]
+    const combinedText = [text, transcribedText, parsedDoc ? documentLine(parsedDoc) : ""]
       .filter(Boolean)
       .join("\n")
       .trim();

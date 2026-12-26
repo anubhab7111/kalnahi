@@ -203,6 +203,12 @@ describe("Plans from Sarvam 105B", () => {
 
   describe("linking two tasks from one note", () => {
     const NOTE = "Hospital ne Mummy ke discharge bill mein ₹2,200 do baar lagaya, aur wahi bill insurance ko bhejna hai";
+    it("doesn't suggest that there are more tasks, because 105B then adds one for a bank that nobody mentioned", async () => {
+      answers = [{ body: answer(PLAN) }];
+      await plan();
+      expect(asked[0]?.messages[0]?.content).toMatch(/^links: an empty list for one task\./m);
+    });
+
     /** What the page says about the link, when 105B links the two tasks like this. */
     async function linkNote(link: Record<string, unknown>, companies: [string | null, string | null] = ["Apollo", null]) {
       const linked = PLAN.tasks.map((task, i) => ({ ...task, vendorName: companies[i] }));
@@ -250,11 +256,11 @@ describe("Plans from Sarvam 105B", () => {
   });
 
   describe("about a document that is due on 27 December", () => {
-    const planForBill = async (dueDate: string | null, dueWords: string | null) => {
+    const planForBill = async (dueDate: string | null, dueWords: string | null, { dueBefore = false, text = "Check this bill" } = {}) => {
       const [first, second] = PLAN.tasks;
-      answers = [{ body: answer({ tasks: [{ ...first, dueDate, dueWords }, second] }) }];
+      answers = [{ body: answer({ tasks: [{ ...first, dueDate, dueWords, dueBefore }, second] }) }];
       const result = await createLiveSarvamAdapters().llm.decomposeTasks({
-        text: "Check this bill",
+        text,
         language: "en",
         simplicityPref: 0.42,
         documentContext: {
@@ -280,6 +286,25 @@ describe("Plans from Sarvam 105B", () => {
 
     it("keeps an earlier one that the document names", async () => {
       expect(await planForBill("2026-12-24", "by 24 December")).toEqual(["2026-12-24", null]);
+    });
+
+    it("takes \"before 27 December\" for that last day, because a bill due on the 28th was shown as due on the 27th", async () => {
+      expect(await planForBill("2026-12-27", "before 27 December", { dueBefore: true, text: "Pay before 27 December" })).toEqual(["2026-12-27", null]);
+      expect(await planForBill("2026-12-22", "before 22 December", { dueBefore: true, text: "Pay before 22 December" })).toEqual(["2026-12-21", null]);
+    });
+
+    it("reads the bill once, and only takes what the person wrote for their note", async () => {
+      await planForBill(null, null, { text: "Check this bill\nApollo A hospital bill." });
+      const sent = asked[0]?.messages[1]?.content ?? "";
+      expect(sent).toMatch(/^NOTE:\n"""Check this bill"""\n\nDOCUMENT that came with the note \(the first task is about it\):\n\{/);
+      expect(sent.match(/A hospital bill\./g)).toHaveLength(1);
+    });
+
+    it("asks for one task when the bill comes without a word, because 105B looked for a second one and made it up", async () => {
+      await planForBill(null, null, { text: "Apollo A hospital bill." });
+      const sent = asked[0]?.messages[1]?.content ?? "";
+      expect(sent).toMatch(/^DOCUMENT \(the person sent nothing else\. Make one task of it, with a step for everything they need to do\):\n\{/);
+      expect(sent.match(/A hospital bill\./g)).toHaveLength(1);
     });
   });
 

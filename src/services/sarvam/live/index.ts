@@ -6,6 +6,7 @@ import { clamp01 } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
 import type { PrismScores } from "@/domain/firewall";
 import { LANGUAGE_NAMES, mapBcp47ToSupportedLanguage } from "@/domain/languages";
+import { ownWords } from "../ownWords";
 import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
 import { documentText, type DocAiResults } from "./documentText";
@@ -250,31 +251,37 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           "dueBefore: true if dueWords says before, as in \"before March\" or \"Friday se pehle\", otherwise false. dueWeekday: the weekday that dueWords names, in English, or null. dueDate: the day that dueWords names, or only the month, such as 2027-03 for \"before March\".",
           "stepType: send_draft only for sending the draft, make_call only for a phone call, confirm_outcome for checking the result, reminder for something to do later, otherwise review_doc.",
           "draft: a message to the company, office or person who can fix this. Write one whenever somebody else is involved, even when a step is a phone call. It is sent exactly as you write it: use only what the note says, leave out what you don't know, and never write a blank in brackets such as [Your Name] or [date]. If the other side offers less than they owe, ask for the full amount. null only for a chore that involves nobody else.",
-          "links: one for each pair of tasks. sharedWords: the words in the note that name the one thing both tasks are about, such as \"Mummy's discharge bill\", copied letter for letter. null when each task is about something of its own, which is most of the time.",
+          "links: an empty list for one task. sharedWords: the words in the note that name the one thing that two tasks are both about, such as \"Mummy's discharge bill\", copied letter for letter, or null.",
           `Write every text in ${languageForPrompt(language)}, straight to the person as "you". Never write "the user" or a tempKey in a text.`,
           `Adapt clarity level (simplicityPref=${simplicityPref.toFixed(2)} — higher means simpler atomic steps and warm plain wording).`,
         ].join("\n");
 
+        // When 105B got a document as the note too, it looked for a second subject: "HDFC Bank late fee", from an IndiGo notice.
+        const note = ownWords(text, documentContext);
+        const about = note
+          ? "that came with the note (the first task is about it)"
+          : "(the person sent nothing else. Make one task of it, with a step for everything they need to do)";
         const source = [
-          `NOTE:\n"""${text.slice(0, 3500)}"""`,
-          documentContext
-            ? `\nDOCUMENT (the first task is about it):\n${JSON.stringify({
-                docType: documentContext.docType,
-                vendorName: documentContext.vendorName,
-                referenceId: documentContext.referenceId,
-                amountInr: documentContext.amountInr,
-                dueDate: documentContext.dueDate,
-                redFlags: documentContext.redFlags,
-                plainSummary: documentContext.plainSummary,
-              })}`
-            : "",
-        ].join("\n");
+          note && `NOTE:\n"""${note.slice(0, 3500)}"""`,
+          documentContext &&
+            `DOCUMENT ${about}:\n${JSON.stringify({
+              docType: documentContext.docType,
+              vendorName: documentContext.vendorName,
+              referenceId: documentContext.referenceId,
+              amountInr: documentContext.amountInr,
+              dueDate: documentContext.dueDate,
+              redFlags: documentContext.redFlags,
+              plainSummary: documentContext.plainSummary,
+            })}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
 
         const problem = "KalNahi couldn't make a plan this time. Nothing was added, and your note is still here. Try again.";
-        const plan = await askForJson({ system, user: source, shape: planFrom(source), problem });
+        const printed = documentContext?.dueDate;
+        const plan = await askForJson({ system, user: source, shape: planFrom(source, printed), problem });
 
         const [first] = plan.tasks;
-        const printed = documentContext?.dueDate;
         if (first && printed && (!first.dueDate || printed < first.dueDate)) first.dueDate = printed;
 
         // Now and then 105B plans a dispute, a call or an email and forgets the message for it, or leaves a blank in it.
