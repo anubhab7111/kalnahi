@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { groupLinkedTasks } from "@/domain/taskGroups";
+import { withNumbersFrom } from "@/domain/copiedNumbers";
 import { buildGreeting, buildPracticeNote, buildRefusal, otherSideName } from "@/domain/callScripts";
 import { evaluateFirewallVerdict } from "@/domain/firewall";
 import { SUPPORTED_LANGUAGE_CODES } from "@/domain/languages";
@@ -272,6 +273,28 @@ describe("The simulation doesn't invent facts", () => {
     });
     expect(both.tasks.map((t) => t.category)).toEqual(["refund_dispute", "booking_followup"]);
     expect(both.links).toHaveLength(1);
+  });
+});
+
+describe("numbers that KalNahi copies", () => {
+  const SOURCE = 'PNR XY8K2P, ticket IND-RF-77402, orders SWG-1001 and SWG-1002, "dueDate":"2026-12-27T00:00:00.000Z"';
+
+  it.each([
+    ["PNR XY8K2026-12-26", "PNR XY8K2P"],
+    ["PNR XY8K20.", "PNR XY8K2P."],
+    ["Ticket IND-RF-77420", "Ticket IND-RF-77402"],
+  ])("puts right one that it lost halfway: %s", (written, wanted) => {
+    expect(withNumbersFrom(SOURCE)(written)).toBe(wanted);
+  });
+
+  it.each([
+    ["the numbers in the note", "XY8K2P, IND-RF-77402, SWG-1002"],
+    ["one that is like nothing in the note", "KN-RF-55120"],
+    ["one that could be either of two", "SWG-1003"],
+    ["a day and a time", "2026-12-29T00:00:00.000Z"],
+    ["amounts, dates and words", "₹6,840 by 30 Dec 2026, Option A, 6E-418, OTP"],
+  ])("leaves %s alone", (_, written) => {
+    expect(withNumbersFrom(SOURCE)(written)).toBe(written);
   });
 });
 

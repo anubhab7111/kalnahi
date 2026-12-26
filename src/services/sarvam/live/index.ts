@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { clamp01 } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
+import { withNumbersFrom } from "@/domain/copiedNumbers";
 import type { PrismScores } from "@/domain/firewall";
 import { LANGUAGE_NAMES, mapBcp47ToSupportedLanguage } from "@/domain/languages";
 import { ownWords } from "../ownWords";
@@ -183,6 +184,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     /** What to tell the person if both answers are unusable. */
     problem: string;
   }): Promise<T> {
+    const repair = withNumbersFrom(input.user);
     for (let attempt = 1; attempt <= 2; attempt++) {
       const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
         method: "POST",
@@ -201,7 +203,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       const choice = res.choices?.[0];
       const content = choice?.message?.content ?? "";
       try {
-        return input.shape.parse(JSON.parse(extractJsonObject(content)));
+        return input.shape.parse(JSON.parse(extractJsonObject(content), (_, value: unknown) => (typeof value === "string" ? repair(value) : value)));
       } catch (err) {
         // Lengths and field names only. The answer itself can hold what the person wrote.
         logger.warn("sarvam_answer_unusable", {

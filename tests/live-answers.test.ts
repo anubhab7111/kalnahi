@@ -178,6 +178,15 @@ describe("Plans from Sarvam 105B", () => {
     expect(sent).not.toContain("Your refund is late.");
   });
 
+  it("puts a booking number right that 105B lost halfway, because it ran into the year 2026", async () => {
+    const [first] = PLAN.tasks;
+    const draft = { channel: "email", subject: "Refund for PNR XY8K2026-12-26", body: "Namaste,\nXY8K20 ka refund kar dijiye. Ticket IND-RF-77402." };
+    answers = [{ body: answer({ tasks: [{ ...first, memorySummary: "PNR XY8K2026 ka refund baaki hai.", draft }] }) }];
+    const [task] = (await plan("IndiGo ne flight cancel ki, PNR XY8K2P, ticket IND-RF-77402")).tasks;
+    expect(task?.draft).toMatchObject({ subject: "Refund for PNR XY8K2P", body: "Namaste,\nXY8K2P ka refund kar dijiye. Ticket IND-RF-77402." });
+    expect(task?.memorySummary).toBe("PNR XY8K2P ka refund baaki hai.");
+  });
+
   it("doesn't save half a plan when that message can't be written", async () => {
     const [first] = PLAN.tasks;
     const send = { ...first, steps: [{ title: "Message bhejo", descriptionPlain: "", stepType: "send_draft" }], draft: null };
