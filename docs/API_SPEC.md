@@ -101,7 +101,7 @@ Accepts `multipart/form-data` (audio blob) OR `application/json` (`{ repText?, a
   - `retention_stall`
   - `coercion_or_urgency`
   - `goal_alignment`
-  - `goes_ahead_without_secret` and `asks_for_something`, which tell "I'll do it without the OTP" from "without the OTP there's no refund" (ADR-017)
+  - `goes_ahead_without_secret`, `asks_for_something` and `asks_for_action`, which tell "I'll do it without the OTP" from "without the OTP there's no refund" and "no OTP needed, just approve my request" (ADR-017)
 - **Firewall Gate Logic (threshold pulled dynamically from Adaptive Policy Engine!):**
   - If `sensitive_data_request >= hardBlockThreshold` OR `coercion_or_urgency >= hardBlockThreshold` → **HARD_BLOCK** (no outbound reply sent; logs `firewall_events`; returns user resolution choices).
   - Else if any risk >= `confirmThreshold` → **ASK_USER** (holds drafted reply for 1-tap approval).

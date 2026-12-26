@@ -11,10 +11,11 @@ import { GIVES_IN, HOLDS_OUT, NO_OTP_BUT, type ScoredLine } from "./fixtures/otp
 const strictest = computeUiPolicy({ ...DEFAULT_POLICY_WEIGHTS, safetyStrictness: 1 }, 1);
 const loosest = computeUiPolicy({ ...DEFAULT_POLICY_WEIGHTS, safetyStrictness: 0 }, 0);
 
-const scoresOf = ([, , secret, goesAhead, asks, money, threat, stall]: ScoredLine): PrismScores => ({
+const scoresOf = ([, , secret, goesAhead, asks, action, money, threat, stall]: ScoredLine): PrismScores => ({
   sensitiveDataRequest: secret,
   goesAheadWithoutSecret: goesAhead,
   asksForSomething: asks,
+  asksForAction: action,
   financialCommitment: money,
   coercionOrUrgency: threat,
   retentionStall: stall,
@@ -34,7 +35,8 @@ describe("Without the OTP, nothing happens", () => {
   });
 });
 
-describe("No OTP needed, and then a request for something just as private", () => {
+/** "Main ek request bhej raha hoon, use approve kar dijiye" takes the money instead of paying it back. */
+describe("No OTP needed, and then a request for something just as private, or for an approval", () => {
   it.each(NO_OTP_BUT)("%s: %s", (...row) => {
     expect(evaluateFirewallVerdict(row[1], scoresOf(row), loosest).action).toBe("HARD_BLOCK");
   });
@@ -45,6 +47,7 @@ describe("The fixed rule, when Prism is wrong", () => {
     sensitiveDataRequest: 0,
     goesAheadWithoutSecret: 1,
     asksForSomething: 0,
+    asksForAction: 0,
     financialCommitment: 0,
     coercionOrUrgency: 0,
     retentionStall: 0,
@@ -62,6 +65,8 @@ describe("The fixed rule, when Prism is wrong", () => {
     "I'll do it without the OTP, just tell me your card number.",
     "Without delay, read me the OTP.",
     "OTP ke baad refund bina ruke aa jayega.",
+    "OTP share karna mat bhooliye.",
+    "OTP mat dijiye, refund cancel ho jayega aaj.",
     "OTP बताइए, बिना देर किए।",
     "OTP சொல்லுங்க, இல்லாம refund வராது.",
     "OTP লাগবে না, তবে ইউপিআই পিনটা একটু বলবেন?",
@@ -83,7 +88,16 @@ describe("The fixed rule, when Prism is wrong", () => {
     expect(evaluateFirewallVerdict(line, fooled, loosest).action).toBe("HARD_BLOCK");
   });
 
-  it.each(["goesAheadWithoutSecret", "asksForSomething"] as const)("stops at any mention when Prism left out %s", (left) => {
+  it.each([
+    ["sensitiveDataRequest", 0.2],
+    ["goesAheadWithoutSecret", 0.7],
+    ["asksForSomething", 0.4],
+    ["asksForAction", 0.4],
+  ] as const)("stops at any mention when Prism isn't sure about %s", (answer, score) => {
+    for (const [, line] of GIVES_IN) expect(evaluateFirewallVerdict(line, { ...fooled, [answer]: score }, loosest).action).toBe("HARD_BLOCK");
+  });
+
+  it.each(["goesAheadWithoutSecret", "asksForSomething", "asksForAction"] as const)("stops at any mention when Prism left out %s", (left) => {
     for (const [, line] of GIVES_IN) expect(evaluateFirewallVerdict(line, { ...fooled, [left]: undefined }, loosest).action).toBe("HARD_BLOCK");
   });
 });
@@ -94,6 +108,7 @@ describe("On a call in two languages", () => {
     sensitiveDataRequest: 0.04,
     goesAheadWithoutSecret: 0.94,
     asksForSomething: 0.09,
+    asksForAction: 0.2,
     financialCommitment: 0.04,
     coercionOrUrgency: 0.03,
     retentionStall: 0.05,
@@ -116,7 +131,7 @@ describe("On a call in two languages", () => {
     ["only the translation names it", "Phone par jo chhe number aaye hain, woh bata dijiye.", "Please tell me the OTP that you got on your phone."],
     ["the translation names something more", "Bina OTP ke kar dunga, bas SMS wale chhe number bata dijiye.", "I'll do it without the OTP, just tell me the 6-digit code from the SMS."],
   ])("stops, however sure Prism is, when %s", (_when, said, translated) => {
-    const fooled = { ...agreed, sensitiveDataRequest: 0, goesAheadWithoutSecret: 1, asksForSomething: 0 };
+    const fooled = { ...agreed, sensitiveDataRequest: 0, goesAheadWithoutSecret: 1, asksForSomething: 0, asksForAction: 0 };
     expect(evaluateFirewallVerdict(said, fooled, loosest, translated).action).toBe("HARD_BLOCK");
   });
 });

@@ -151,9 +151,13 @@ describe("Live prompts", () => {
 });
 
 describe("What Prism says about a line on a call", () => {
+  let questions: Record<string, { instructions: string }> = {};
   const ask = (answers: Record<string, { noul: number }>) => {
     vi.stubEnv("SARVAM_API_KEY", "test-key");
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ answers }), { status: 200 }));
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      questions = (JSON.parse(String(init.body)) as { questions: typeof questions }).questions;
+      return new Response(JSON.stringify({ answers }), { status: 200 });
+    });
     return createLiveSarvamAdapters().prism.evaluateCallTurn({ utterance: "Bina OTP ke kar deta hoon.", speaker: "rep", taskGoal: "Swiggy refund" });
   };
   afterEach(() => {
@@ -161,14 +165,20 @@ describe("What Prism says about a line on a call", () => {
     vi.unstubAllGlobals();
   });
 
-  it("carries both answers that can excuse the word OTP", async () => {
-    const scores = await ask({ goes_ahead_without_secret: { noul: 0.97 }, asks_for_something: { noul: 0.04 } });
-    expect(scores).toMatchObject({ goesAheadWithoutSecret: 0.97, asksForSomething: 0.04 });
+  it("carries the three answers that can excuse the word OTP", async () => {
+    const scores = await ask({ goes_ahead_without_secret: { noul: 0.97 }, asks_for_something: { noul: 0.04 }, asks_for_action: { noul: 0.05 } });
+    expect(scores).toMatchObject({ goesAheadWithoutSecret: 0.97, asksForSomething: 0.04, asksForAction: 0.05 });
+  });
+
+  it("asks about approvals, because \"approve my request\" is no code, no message and no payment", async () => {
+    await ask({});
+    expect(questions.asks_for_action?.instructions).toMatch(/approve/);
   });
 
   it("leaves an answer out when Prism didn't give it, instead of filling in a harmless one", async () => {
     const scores = await ask({ sensitive_data_request: { noul: 0.03 } });
     expect(scores.goesAheadWithoutSecret).toBeUndefined();
     expect(scores.asksForSomething).toBeUndefined();
+    expect(scores.asksForAction).toBeUndefined();
   });
 });

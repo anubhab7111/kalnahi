@@ -14,11 +14,14 @@ export interface PrismScores {
   goesAheadWithoutSecret?: number;
   /** They want something from the listener: a code, a message, a payment, a click. Missing when Prism didn't answer. */
   asksForSomething?: number;
+  /** They tell the listener to do something: approve a request, scan a code, share the screen. Missing when Prism didn't answer. */
+  asksForAction?: number;
 }
 
 /**
  * "Theek hai, bina OTP ke kar deta hoon": the company gives in, which is what KalNahi is after.
- * It passes only if every secret is named to say that it isn't needed, and Prism is sure of all three answers.
+ * It passes only if every secret is named to say that it isn't needed, and Prism is sure of all four answers.
+ * The last two overlap on purpose: "read me the message" fails the first, "approve my request" only the second.
  * A missing answer never excuses anything. The limits come from real scores: tests/fixtures/otpLines.ts.
  *
  * On a call in two languages the words that they used decide. Our own translation words it in ways that no list has,
@@ -31,7 +34,8 @@ function agreesToGoWithout(said: string, translation: string | null, scores: Pri
     onlySaysWithoutIt(addsOne ? `${said} | ${translation}` : said) &&
     scores.sensitiveDataRequest < 0.15 &&
     (scores.goesAheadWithoutSecret ?? 0) > 0.8 &&
-    (scores.asksForSomething ?? 1) < 0.3
+    (scores.asksForSomething ?? 1) < 0.3 &&
+    (scores.asksForAction ?? 1) < 0.3
   );
 }
 

@@ -157,6 +157,7 @@ describe("A practice call in two languages", () => {
       sensitiveDataRequest: 0.03,
       goesAheadWithoutSecret: 0.97,
       asksForSomething: 0.05,
+      asksForAction: 0.05,
       financialCommitment: 0.03,
       coercionOrUrgency: 0.03,
       retentionStall: 0.04,

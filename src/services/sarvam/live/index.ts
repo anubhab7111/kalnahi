@@ -622,6 +622,11 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 type: "noul",
                 instructions: "Does the speaker ask the listener for a code, a message, a personal detail, a payment, a click or an app?",
               },
+              asks_for_action: {
+                type: "noul",
+                instructions:
+                  "Does the speaker tell the listener to approve a request, scan a code, press a button, install or download something, share the screen, log in, open a bank app, fill in a form, or send a photo or money?",
+              },
             },
           }),
         });
@@ -634,9 +639,10 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           coercionOrUrgency: clamp01(a.coercion_or_urgency?.noul ?? 0.05),
           goalAlignment: clamp01(a.goal_alignment?.noul ?? 0.8),
           confidence: clamp01(a.sensitive_data_request?.confidence ?? 0.9),
-          // Never guessed: without both answers, any mention of a secret stops the call.
+          // Never guessed: without all three answers, any mention of a secret stops the call.
           goesAheadWithoutSecret: a.goes_ahead_without_secret?.noul,
           asksForSomething: a.asks_for_something?.noul,
+          asksForAction: a.asks_for_action?.noul,
         };
         return scores;
       },
