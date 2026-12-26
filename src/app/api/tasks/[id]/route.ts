@@ -54,7 +54,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (body.dueDate !== undefined) updates.dueDate = body.dueDate;
     if (body.snooze) {
       updates.snoozeCount = task.snoozeCount + 1;
-      updates.dueDate = new Date(Date.now() + 86_400_000).toISOString();
+      // One day later than it was. A task that is late, or has no date, moves to tomorrow.
+      const due = Date.parse(task.dueDate ?? "") || 0;
+      updates.dueDate = new Date(Math.max(due, Date.now()) + 86_400_000).toISOString();
     }
 
     await db.update(tasks).set(updates).where(eq(tasks.id, id));

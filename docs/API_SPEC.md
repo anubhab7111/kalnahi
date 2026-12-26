@@ -70,7 +70,7 @@ Every Sarvam step finishes before the first row is written, so a note is saved w
 Returns full task detail: extracted document data, linked sibling tasks, ordered steps, drafts, memory card, call sessions summary, and computed `taskUiPolicy` + adaptation trace.
 
 ### `PATCH /api/tasks/[id]`
-Updates `status`, `dueDate`, or triggers `snooze` (automatically increments `snooze_count` and emits an implicit `reminder_snoozed` signal to the Adaptive Policy Engine!).
+Updates `status`, `dueDate`, or triggers `snooze` (moves the due date one day later, or to tomorrow if the task is late or has no date, increments `snooze_count` and emits an implicit `reminder_snoozed` signal to the Adaptive Policy Engine!).
 
 ### `PATCH /api/tasks/[id]/steps/[stepId]`
 Marks step complete/incomplete and refreshes the task's `memory_cards` summary automatically.

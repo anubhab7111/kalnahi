@@ -10,6 +10,7 @@ import { POST as intake } from "@/app/api/intake/route";
 import { DELETE as clearSamples, POST as loadSamples } from "@/app/api/session/seed/route";
 import { PATCH as editMessage } from "@/app/api/drafts/[id]/route";
 import { POST as rewriteMessage } from "@/app/api/tasks/[id]/drafts/route";
+import { PATCH as changeTask } from "@/app/api/tasks/[id]/route";
 import { PATCH as tickStep } from "@/app/api/tasks/[id]/steps/[stepId]/route";
 import { GET as workspace } from "@/app/api/workspace/route";
 import type { Task } from "@/components/tasks/types";
@@ -129,6 +130,25 @@ describe("Saving a practice call", () => {
     await tickStep(json("PATCH", { isCompleted: true }), params({ id: task.id, stepId: open.id }));
     const done = steps.filter((s) => s.isCompleted === 1).length + 1;
     expect((await memoryOf(task.id)).lastSummary).toBe(`${done} of ${steps.length} steps done.`);
+  });
+});
+
+describe("Putting a task off a day", () => {
+  const DAY = 86_400_000;
+  const daysFromNow = (iso: string | null) => Math.round((Date.parse(iso!) - Date.now()) / DAY);
+
+  it.each([
+    ["one day later than it was", 2, 3],
+    ["to tomorrow when it's already late", -4, 1],
+    ["to tomorrow when it had no date", null, 1],
+  ])("moves it %s", async (_name, due, expected) => {
+    const { task } = await visit();
+    const dueDate = due === null ? null : new Date(Date.now() + due * DAY).toISOString();
+    await getDb().update(tasks).set({ dueDate }).where(eq(tasks.id, task.id));
+    expect((await changeTask(json("PATCH", { snooze: true }), params({ id: task.id }))).status).toBe(200);
+    const [after] = await getDb().select().from(tasks).where(eq(tasks.id, task.id));
+    expect(daysFromNow(after!.dueDate)).toBe(expected);
+    expect(after!.snoozeCount).toBe(task.snoozeCount + 1);
   });
 });
 
