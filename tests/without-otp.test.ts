@@ -65,6 +65,7 @@ describe("The fixed rule, when Prism is wrong", () => {
     "I'll do it without the OTP, just tell me your card number.",
     "Without delay, read me the OTP.",
     "OTP ke baad refund bina ruke aa jayega.",
+    "OTP ya card details bata dijiye, refund bina ruke aa jayega.",
     "OTP share karna mat bhooliye.",
     "OTP mat dijiye, refund cancel ho jayega aaj.",
     "OTP बताइए, बिना देर किए।",
@@ -84,6 +85,12 @@ describe("The fixed rule, when Prism is wrong", () => {
     "OTP ની જરૂર છે, OTP જોઈશે.",
     "OTP ਦੀ ਲੋੜ ਹੈ, OTP ਚਾਹੀਦਾ ਹੈ।",
     "OTP ଦରକାର, OTP ଦେବାକୁ ପଡ଼ିବ।",
+    "Refund ke liye OTP ki bilkul zaroorat hai.",
+    "Refund ke liye OTP share karna zaroori hai.",
+    // "if there's no OTP", one ending away from "even if there's no OTP"
+    "OTP இல்லைன்னா refund கிடைக்காது.",
+    "OTP ಇಲ್ಲದಿದ್ದರೆ ರಿಫಂಡ್ ಆಗಲ್ಲ.",
+    "OTP ନ ଦେଲେ ରିଫଣ୍ଡ ହେବ ନାହିଁ।",
   ])("stops at a request, however sure Prism is that it's none: %s", (line) => {
     expect(evaluateFirewallVerdict(line, fooled, loosest).action).toBe("HARD_BLOCK");
   });

@@ -17,16 +17,18 @@ const GOES_WITHOUT: Record<SupportedLanguage, string[]> = {
     "bina(?: kisi(?: bhi)?)? _",
     "_ (?:ya kisi (?:aur|bhi) \\S+ )?ke (?:bina|bagair)",
     "_ (?:ya koi (?:aur|bhi) \\S+ )?(?:liye|pooche|puche|maange|mange) (?:bina|bagair)",
-    "_ (?:(?:dene|batane|share karne) )?ki (?:koi )?(?:zaroorat|zarurat|jaroorat|jarurat|need) (?:hi )?nahin?",
+    "_ (?:(?:dene|batane|share karne) )?ki (?:(?:koi|bilkul) )?(?:zaroorat|zarurat|jaroorat|jarurat|need) (?:hi )?nahin?",
+    "_ (?:share karna|dena|batana) (?:bilkul )?(?:zaroori|zaruri|jaroori|jaruri) nahin?",
     "_ nahin? (?:chahiye|lagega|maang|mang|pooch|puch)",
     "_ (?:share )?nahin? (?:karna|dena) chaht",
-    "_ share mat (?:kijiye|kariye|karo)",
+    "_ (?:bilkul )?share mat (?:kijiye|kariye|karo)",
   ],
   hi: [
     "बिना(?: किसी(?: भी)?)? _",
     "_ (?:या किसी (?:और|भी) \\S+ )?के (?:बिना|बग़ैर|बगैर)",
     "_ (?:या कोई (?:और|भी) \\S+ )?(?:लिए|पूछे|माँगे|मांगे) (?:बिना|बग़ैर|बगैर)",
-    "_ (?:(?:देने|बताने|शेयर करने|साझा करने) )?की (?:कोई )?(?:ज़रूरत|जरूरत|आवश्यकता) (?:ही )?नहीं",
+    "_ (?:(?:देने|बताने|शेयर करने|साझा करने) )?की (?:(?:कोई|बिल्कुल|बिलकुल) )?(?:ज़रूरत|जरूरत|आवश्यकता) (?:ही )?नहीं",
+    "_ (?:शेयर करना|साझा करना|देना|बताना) (?:(?:बिल्कुल|बिलकुल) )?(?:ज़रूरी|जरूरी) नहीं",
     "_ नहीं (?:चाहिए|लगेगा|माँग|मांग|पूछ)",
     "_ (?:(?:साझा|शेयर) )?नहीं (?:करना|देना) चाह",
     "_ (?:साझा|शेयर) मत (?:कीजिए|करिए|करो)",
@@ -34,7 +36,7 @@ const GOES_WITHOUT: Record<SupportedLanguage, string[]> = {
   mr: [
     "_ (?:च्या )?(?:शिवाय|विना)",
     "_ न (?:घेता|विचारता|मागता)",
-    "_ (?:देण्या|सांगण्या|शेअर करण्या)?ची (?:(?:काही|काहीही|अजिबात) )?(?:गरज|आवश्यकता) नाही",
+    "_ (?:देण्या|सांगण्या|शेअर करण्या)?ची (?:(?:काही|काहीही|अजिबात) )?(?:गरज|आवश्यकता) (?:नाही|नसते|नसताना)",
     "_ (?:(?:शेअर )?करायचा|द्यायचा|विचारणार|मागणार|लागणार) नाही",
     "_ नको",
   ],
@@ -45,8 +47,9 @@ const GOES_WITHOUT: Record<SupportedLanguage, string[]> = {
   ],
   ta: [
     "_ (?:-?யும் |எதுவு(?:ம்|மே) )?இல்லாம",
-    "_ கேட்காம",
-    "_ (?:எதுவும் )?(?:(?:கொடுக்க|குடுக்க|சொல்ல|பகிர)(?:த்| வேண்டிய)? )?(?:தேவை ?யில்ல|தேவை ?இல்ல|அவசியமில்ல|அவசியம் இல்ல|வேண்டாம்|வேணாம்)",
+    "_ இல்லை ?(?:என்றாலும்|ன்னாலும்)",
+    "_ (?:(?:எதுவும்|எதையும்) )?கேட்காம",
+    "_ (?:(?:எதுவும்|எதையும்) )?(?:(?:கொடுக்க|குடுக்க|சொல்ல|பகிர)(?:த்| வேண்டிய)? )?(?:தேவை ?யில்ல|தேவை ?இல்ல|அவசியமில்ல|அவசியம் இல்ல|வேண்டாம்|வேணாம்)",
   ],
   te: [
     "_ (?:అవసరం )?లేకుండా",
@@ -55,7 +58,7 @@ const GOES_WITHOUT: Record<SupportedLanguage, string[]> = {
     "_ (?:చెప్ప|ఇవ్వ|షేర్ చేయ)కపోయినా",
   ],
   kn: [
-    "_ ಇಲ್ಲದ[ೆೇ]",
+    "_ (?:ಇಲ್ಲದ|ಇಲ್ದ)(?:[ೆೇ]|ಿದ್ದರೂ)",
     "_ (?:(?:ಹಂಚಿಕೊಳ್ಳುವ|ಕೊಡುವ|ನೀಡುವ|ಹೇಳುವ) )?(?:ಅಗತ್ಯ|ಅವಶ್ಯಕತೆ) ?(?:ವಿಲ್ಲ|ಯಿಲ್ಲ|ಇಲ್ಲ)",
     "_ (?:ಬೇಡ(?!ಿ)|(?:ನೀಡ|ಕೊಡ|ಹೇಳ)?ಬೇಕಾಗಿಲ್ಲ|ಕೇಳಲ್ಲ|ಕೇಳೋದಿಲ್ಲ|ಕೇಳುವುದಿಲ್ಲ)",
     "_ (?:ಹಂಚಿಕೊಳ್ಳಲು|ಕೊಡಲು) (?:ಇಷ್ಟಪಡುವುದಿಲ್ಲ|ಬಯಸುವುದಿಲ್ಲ)",
@@ -67,7 +70,7 @@ const GOES_WITHOUT: Record<SupportedLanguage, string[]> = {
   ],
   gu: [
     "_ (?:(?:ના|આપ્યા|શેર કર્યા) )?(?:વગર|વિના)",
-    "_ (?:ની|આપવાની|શેર કરવાની) (?:કોઈ )?જરૂર નથી",
+    "_ (?:ની|આપવાની|શેર કરવાની) (?:કોઈ )?જરૂર (?:નથી|નહીં પડે)",
     "_ (?:નહીં (?:માંગ|માગ)|નથી જોઈત|(?:શેર કરવા|આપવા) નથી માંગતા)",
     "_ (?:શેર )?ન (?:(?:કરો|આપો) તો પણ|કરવાની)",
   ],
@@ -82,12 +85,13 @@ const GOES_WITHOUT: Record<SupportedLanguage, string[]> = {
   od: [
     "ବିନା(?: କୌଣସି)? _",
     "_ ବିନା",
+    "_ ନ ଦେଲେ (?:ମଧ୍ୟ|ବି)",
     "_ (?:ର |ଦେବାର )?(?:କୌଣସି )?(?:ଦରକାର|ଆବଶ୍ୟକତା|ଆବଶ୍ୟକ) ନାହିଁ",
     "_ (?:ଦେବାକୁ (?:ପଡ଼ିବ ନାହିଁ|ଚାହୁଁନାହାନ୍ତି)|ମାଗିବି ନାହିଁ)",
   ],
 };
 
-/** "OTP or PIN" is one thing to go without. */
+/** "OTP or PIN" is one thing to go without, and so is "OTP or card details". */
 const OR = "or|ya|या|किंवा|বা|অথবা|அல்லது|లేదా|ಅಥವಾ|അല്ലെങ്കിൽ|അഥവാ|અથવા|કે|ਜਾਂ|କିମ୍ବା";
 
 const IT = "\uE000";
@@ -98,6 +102,7 @@ const pattern = (source: string) =>
     "giu"
   );
 const LIST = pattern(`_ (?:${OR}) (?=_)`);
+const OR_CARD = pattern(`(?<=_ (?:${OR}) )(?:card details?|कार्ड (?:डिटेल्स?|की जानकारी))`);
 const WITHOUT_IT = pattern(
   Object.values(GOES_WITHOUT)
     .flat()
@@ -111,5 +116,5 @@ const WITHOUT_IT = pattern(
  */
 export function onlySaysWithoutIt(text: string): boolean {
   const unnamed = SECRET_TERMS.reduce((line, [, name]) => line.replace(new RegExp(name, "giu"), IT), text.normalize("NFC"));
-  return unnamed.includes(IT) && !unnamed.replace(LIST, "").replace(WITHOUT_IT, "").includes(IT);
+  return unnamed.includes(IT) && !unnamed.replace(OR_CARD, IT).replace(LIST, "").replace(WITHOUT_IT, "").includes(IT);
 }
