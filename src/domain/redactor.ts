@@ -27,7 +27,10 @@ export type Secret = "otp" | "pin" | "cvv" | "aadhaar" | "pan" | "card" | "passw
 const START = String.raw`(?<![\p{L}\p{M}\p{N}])`;
 const END = String.raw`(?![\p{L}\p{M}\p{N}])`;
 const anyOf = (...parts: string[]) => new RegExp(parts.join("|"), "iu");
-const word = (body: string, notBefore = "") => `${START}(?:${body})${END}${notBefore ? `(?!\\s*(?:${notBefore}))` : ""}`;
+const unless = (next: string) => (next ? `(?!\\s*(?:${next}))` : "");
+const word = (body: string, notBefore = "") => `${START}(?:${body})${END}${unless(notBefore)}`;
+/** A name in Latin letters often takes an ending from the script around it: "OTPটা", "OTPஐ", "OTPని". */
+const latin = (body: string, notBefore = "") => `(?<![\\p{Script=Latin}\\p{N}])(?:${body})(?![\\p{Script=Latin}\\p{N}])${unless(notBefore)}`;
 
 /**
  * What nobody should ever ask for on a call, in Latin letters and in every script KalNahi speaks.
@@ -38,7 +41,7 @@ const SECRET_TERMS: ReadonlyArray<readonly [Secret, RegExp]> = [
   [
     "otp",
     anyOf(
-      word(String.raw`o[\s.]{0,2}t[\s.]{0,2}p|one[\s-]?time[\s-]?(?:password|pin)`),
+      latin(String.raw`o[\s.]{0,2}t[\s.]{0,2}ps?|one[\s-]?time[\s-]?(?:password|pin)`),
       String.raw`ओ[\s.॰]*ट[ीि][\s.॰]*प[ीि]`,
       String.raw`ও[\s.]*ট[িী][\s.]*প[িী]`,
       String.raw`[ஓஒ][\s.]*ட[ிீ][\s.]*ப[ிீ]`,
@@ -53,23 +56,24 @@ const SECRET_TERMS: ReadonlyArray<readonly [Secret, RegExp]> = [
   [
     "pin",
     anyOf(
-      word("pin", "code"),
-      word("पिन", "कोड"),
-      word("পিন", "কোড"),
-      word("పిన్", "కోడ్"),
-      word("પિન", "કોડ"),
-      word("ಪಿನ್", "ಕೋಡ್"),
+      latin("pin", "code"),
+      word("पिन(?:चा|ची|चे|ला)?", "कोड"),
+      word("পিন(?:টা|টি|টার|টির|ের)?", "কোড"),
+      word("పిన్(?:ను)?", "కోడ్"),
+      word("પિન(?:ને|નો|ની)?", "કોડ"),
+      word("ಪಿನ್(?:ನು)?", "ಕೋಡ್"),
       word("ਪਿੰ?ਨ", "ਕੋਡ"),
-      word("ପିନ୍?", "କୋଡ"),
+      word("ପିନ୍?(?:ଟି|ଟା)?", "କୋଡ"),
       String.raw`பின்\s*(?:நம்பர்|எண்)`,
-      String.raw`പിൻ\s*നമ്പർ`
+      String.raw`പിൻ\s*നമ്പർ`,
+      word(String.raw`(?:upi|atm|யுபிஐ|ஏடிஎம்)\s*பின்(?:னை)?|(?:upi|atm|യുപിഐ|എടിഎം)\s*പിൻ`)
     ),
   ],
-  ["cvv", anyOf(word("cvv|cvc"), "सीवीवी")],
+  ["cvv", anyOf(latin("cvv|cvc"), "सीवीवी")],
   [
     "aadhaar",
     anyOf(
-      word("aadhaa?r"),
+      latin("aadhaa?r"),
       String.raw`आधार\s*(?:नंबर|नम्बर|कार्ड|संख्या|क्रमांक)`,
       String.raw`আধার\s*(?:নম্বর|কার্ড)`,
       String.raw`ஆதார்\s*(?:எண்|நம்பர்|கார்டு|அட்டை)`,
@@ -81,12 +85,12 @@ const SECRET_TERMS: ReadonlyArray<readonly [Secret, RegExp]> = [
       String.raw`ଆଧାର\s*(?:ନମ୍ବର|କାର୍ଡ)`
     ),
   ],
-  ["pan", anyOf(word(String.raw`pan\s*(?:card|number)`), String.raw`पैन\s*(?:कार्ड|नंबर|नम्बर)`)],
-  ["card", anyOf(word(String.raw`card\s*number|expiry\s*date`), String.raw`कार्ड\s*(?:नंबर|नम्बर)`)],
+  ["pan", anyOf(latin(String.raw`pan\s*(?:card|number)`), String.raw`पैन\s*(?:कार्ड|नंबर|नम्बर)`)],
+  ["card", anyOf(latin(String.raw`card\s*number|expiry\s*date`), String.raw`कार्ड\s*(?:नंबर|नम्बर)`)],
   [
     "password",
     anyOf(
-      word("password|passcode"),
+      latin("password|passcode"),
       "पासवर्ड",
       "পাসওয়ার্ড",
       "பாஸ்வேர்ட்",
@@ -98,7 +102,7 @@ const SECRET_TERMS: ReadonlyArray<readonly [Secret, RegExp]> = [
       "ପାସୱାର୍ଡ"
     ),
   ],
-  ["code", anyOf(word(String.raw`(?:verification|security|confirmation|[46][\s-]?digit)\s*code`))],
+  ["code", anyOf(latin(String.raw`(?:verification|security|confirmation|[46][\s-]?digit)\s*code`))],
 ];
 
 /** The first secret named in a line, or null. */
