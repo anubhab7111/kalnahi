@@ -3,10 +3,10 @@ import { Struck } from "@/components/ui/Struck";
 import { RELATION_LABELS } from "@/domain/plainLanguage";
 import { isSample } from "@/domain/samples";
 import { groupLinkedTasks } from "@/domain/taskGroups";
-import { cn } from "@/lib/utils";
+import { cn, parseJson } from "@/lib/utils";
 import { SampleTag } from "./SampleTag";
 import { TaskCard } from "./TaskCard";
-import { parseJson, type Task, type Workspace } from "./types";
+import type { Task, Workspace } from "./types";
 
 interface TaskBoardProps {
   data: Workspace;

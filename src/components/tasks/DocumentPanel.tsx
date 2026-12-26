@@ -1,7 +1,8 @@
 import { AlertTriangle } from "lucide-react";
 import { Notice } from "@/components/ui/Notice";
 import { percent } from "@/domain/plainLanguage";
-import { parseJson, type TaskDocument } from "./types";
+import { parseJson } from "@/lib/utils";
+import type { TaskDocument } from "./types";
 
 /** Below this, KalNahi says it isn't sure instead of presenting a guess as fact. */
 const CLEAR_ENOUGH = 0.7;

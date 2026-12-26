@@ -14,6 +14,16 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** Stored JSON can come from a model, so a bad value becomes the fallback instead of a crash. */
+export function parseJson<T>(json: string | null | undefined, fallback: T): T {
+  if (!json) return fallback;
+  try {
+    return (JSON.parse(json) as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function clamp01(value: number): number {
   if (Number.isNaN(value)) return 0;
   return Math.max(0, Math.min(1, Number(value.toFixed(4))));

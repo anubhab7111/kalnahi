@@ -10,7 +10,7 @@ import { POST as intake } from "@/app/api/intake/route";
 import { DELETE as clearSamples, POST as loadSamples } from "@/app/api/session/seed/route";
 import { PATCH as editMessage } from "@/app/api/drafts/[id]/route";
 import { POST as rewriteMessage } from "@/app/api/tasks/[id]/drafts/route";
-import { PATCH as changeTask } from "@/app/api/tasks/[id]/route";
+import { GET as openTask, PATCH as changeTask } from "@/app/api/tasks/[id]/route";
 import { PATCH as tickStep } from "@/app/api/tasks/[id]/steps/[stepId]/route";
 import { GET as workspace } from "@/app/api/workspace/route";
 import type { Task } from "@/components/tasks/types";
@@ -216,6 +216,74 @@ describe("Adding a note", () => {
     const { tasks: added } = (await res.json()) as { tasks: Array<{ id: string }> };
     expect(added).toHaveLength(1);
     expect(await getDb().select().from(drafts).where(eq(drafts.taskId, added[0]!.id))).toEqual([]);
+  });
+});
+
+describe("What KalNahi remembers about a company", () => {
+  /** The person's own ₹500 tasks, one for each company named, next to the samples. */
+  async function ownTasksWith(...companies: string[]) {
+    const { task: sample } = await visit();
+    const ids: string[] = [];
+    for (const vendorName of companies) {
+      const res = await intake(json("POST", { text: "Refund nahi aaya" }));
+      const id = ((await res.json()) as { tasks: Array<{ id: string }> }).tasks[0]!.id;
+      await getDb().update(tasks).set({ vendorName, amountInr: 500 }).where(eq(tasks.id, id));
+      ids.push(id);
+    }
+    return { sample, ids };
+  }
+  const paper = (taskId: string, sessionId: string, redFlags: string[]) => ({
+    id: `doc_${taskId}`,
+    taskId,
+    sessionId,
+    docType: "bill",
+    fileNameSanitized: "bill.pdf",
+    mimeType: "application/pdf",
+    byteSize: 1,
+    extractedJson: "{}",
+    plainSummary: "A bill.",
+    summaryLanguage: "en",
+    ocrConfidence: 1,
+    redFlagsJson: JSON.stringify(redFlags),
+    createdAt: new Date().toISOString(),
+  });
+  const notes = async () => {
+    const { vendorPatterns } = (await (await workspace()).json()) as { vendorPatterns: Record<string, { label: string }> };
+    return Object.fromEntries(Object.entries(vendorPatterns).map(([id, { label }]) => [id, label]));
+  };
+  const history = async (id: string) => {
+    const res = await openTask(json("GET"), params({ id }));
+    return ((await res.json()) as { vendorHistory: { count: number; redFlagCount: number } | null }).vendorHistory;
+  };
+
+  it("doesn't count a sample as one of the person's own tasks", async () => {
+    const { sample, ids } = await ownTasksWith("Swiggy");
+    expect(await notes()).toEqual({});
+    expect(await history(ids[0]!)).toBeNull();
+    expect(await history(sample.id)).toBeNull();
+  });
+
+  it("knows a company again, however the name is written", async () => {
+    const { ids } = await ownTasksWith("Swiggy", "SWIGGY.");
+    expect(await notes()).toEqual({
+      [ids[0]!]: "You have 2 tasks with Swiggy, ₹1,000 in all.",
+      [ids[1]!]: "You have 2 tasks with SWIGGY., ₹1,000 in all.",
+    });
+    expect(await history(ids[0]!)).toMatchObject({ count: 2 });
+  });
+
+  it("doesn't take two doctors for one company", async () => {
+    const { ids } = await ownTasksWith("Dr. Kulkarni", "Dr. Mehta", "Apollo Clinic / Dr. Mehta");
+    expect(await notes()).toEqual({});
+    for (const id of ids) expect(await history(id)).toBeNull();
+  });
+
+  it("counts only what it found in that company's papers", async () => {
+    const { sample, ids } = await ownTasksWith("Airtel", "Airtel", "BESCOM");
+    await getDb()
+      .insert(documents)
+      .values([paper(ids[0]!, sample.sessionId, ["Late fee"]), paper(ids[2]!, sample.sessionId, ["One", "Two", "Three"])]);
+    expect(await history(ids[1]!)).toMatchObject({ count: 2, redFlagCount: 1 });
   });
 });
 

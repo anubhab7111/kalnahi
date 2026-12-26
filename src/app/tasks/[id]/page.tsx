@@ -14,18 +14,19 @@ import { NextMove } from "@/components/tasks/NextMove";
 import { SampleTag } from "@/components/tasks/SampleTag";
 import { SecondOpinion, useSecondOpinion } from "@/components/tasks/SecondOpinion";
 import { StepList } from "@/components/tasks/StepList";
-import { parseJson, type TaskDetail, type TaskLink, type TaskStep } from "@/components/tasks/types";
+import type { TaskDetail, TaskLink, TaskStep } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { ProgressLine } from "@/components/ui/ProgressLine";
 import { Struck } from "@/components/ui/Struck";
+import { otherSideName } from "@/domain/callScripts";
 import type { SupportedLanguage } from "@/domain/languages";
 import { RELATION_LABELS, percent } from "@/domain/plainLanguage";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { RequestError, postJson, request } from "@/lib/api";
 import { playAudioResponse, type SpokenLine } from "@/lib/audio";
-import { cn, formatDue, formatInr, formatWhen } from "@/lib/utils";
+import { cn, formatDue, formatInr, formatWhen, parseJson } from "@/lib/utils";
 
 type SectionId = "steps" | "document" | "message" | "more";
 
@@ -284,15 +285,15 @@ export default function TaskPage() {
         </section>
       )}
 
-      {data.vendorHistory && task.vendorName && (
+      {data.vendorHistory && (
         <section aria-labelledby="history-title">
           <h2 id="history-title" className="text-xl">
-            You know {task.vendorName.split(/[\s/]+/)[0]} already
+            You know {otherSideName(task.vendorName)} already
           </h2>
           <p className="mt-2">
             {data.vendorHistory.count} of your tasks are with them
-            {data.vendorHistory.totalRedFlagsInSession > 0
-              ? `, and KalNahi has flagged ${data.vendorHistory.totalRedFlagsInSession} ${data.vendorHistory.totalRedFlagsInSession === 1 ? "thing" : "things"} in your papers.`
+            {data.vendorHistory.redFlagCount > 0
+              ? `, and KalNahi has flagged ${data.vendorHistory.redFlagCount} ${data.vendorHistory.redFlagCount === 1 ? "thing" : "things"} in their papers.`
               : "."}
           </p>
         </section>

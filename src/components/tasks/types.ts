@@ -83,18 +83,8 @@ export interface TaskDetail {
   /** Newest first. */
   calls: Array<{ id: string; status: "active" | "ended"; outcomeSummary: string | null; endedAt: string | null }>;
   links: Array<TaskLink & { relatedTask: Pick<Task, "id" | "title" | "category" | "status"> | null }>;
-  vendorHistory: { count: number; relatedTitles: string[]; totalRedFlagsInSession: number } | null;
+  vendorHistory: { count: number; redFlagCount: number } | null;
   weights: PolicyWeights;
   uiPolicy: ComputedUiPolicy;
   recentFeedback: Array<{ taskId: string | null; reason: string }>;
-}
-
-/** Stored JSON can come from a model, so a bad value becomes the fallback instead of a crash. */
-export function parseJson<T>(json: string | null | undefined, fallback: T): T {
-  if (!json) return fallback;
-  try {
-    return (JSON.parse(json) as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
 }

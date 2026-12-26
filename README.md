@@ -59,7 +59,7 @@ flowchart TD
 - **Two Languages on One Call:** Under each name on the phone line is the language that side speaks. Pick a different one for the other side, and `Mayura` translates both ways, with the original and the translation together in the transcript.
 - **A Second Opinion on Any Bill:** One press asks a different model, through `Token Factory`, to check the same facts on its own.
 - **1-Tap Real Dispatch:** `Open in WhatsApp` (`wa.me/`) and `Open in email` (`mailto:`).
-- **Cross-Session Vendor Memory:** Flags repeat issues and red flags across past bills in pure SQL.
+- **Company Memory:** When two of your tasks are with the same company, KalNahi says so, with the total amount and what it flagged in that company's papers. The app counts this itself, and samples don't count.
 - **Security by Design:** HttpOnly HMAC-signed anonymous cookies (zero login wall), server-only API keys, magic-byte upload checks, **zero raw PDF/audio persistence**, regex PII redaction + deterministic safety floor backing `Prism`, and 1-click session purge (`DELETE /api/session`).
 
 ---
