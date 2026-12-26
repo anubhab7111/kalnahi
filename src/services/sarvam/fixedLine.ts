@@ -45,20 +45,28 @@ export async function fixedLineForBoth(
   return { shown, spoken, translatedText: spoken === shown ? null : spoken };
 }
 
-/** One line of a relayed call, translated by Mayura. Null when there is no translation to show. */
+/** In every Indian script the digits 0 to 9 sit at code points that end in 6 to F. */
+const INDIC_DIGIT = /(?![0-9])\p{Nd}/gu;
+
+/** The amounts and IDs in a line. Small numbers are left out, because "7 days" may be spoken as "saat din". */
+function numbersIn(text: string): string {
+  const plain = text.replace(INDIC_DIGIT, (digit) => String((digit.charCodeAt(0) & 15) - 6)).replace(/(?<=\d),(?=\d)/g, "");
+  return [...new Set(plain.match(/\d{3,}/g))].sort().join(" ");
+}
+
+/**
+ * One line of a call in two languages, as the side that listens should hear it.
+ * Null when there is no translation, or when it changed an amount or an ID. The original is then used.
+ */
 export async function relayLine(
-  translate: SarvamAdapterSuite["translate"],
-  line: { text: string; source: SupportedLanguage | "auto"; target: SupportedLanguage }
+  llm: Pick<SarvamAdapterSuite["llm"], "interpretLine">,
+  line: { text: string; speaker: "agent" | "rep"; otherSide: string | null; from: SupportedLanguage; to: SupportedLanguage }
 ): Promise<string | null> {
-  if (line.source === line.target) return null;
+  const { text, speaker, otherSide, from, to } = line;
+  if (from === to) return null;
   try {
-    const translated = await translate.translateText({
-      text: line.text,
-      sourceLanguage: line.source,
-      targetLanguage: line.target,
-      mode: "modern-colloquial",
-    });
-    return translated && translated !== line.text ? translated : null;
+    const said = await llm.interpretLine({ text, speaker, otherSide, language: to });
+    return said && said !== text && numbersIn(said) === numbersIn(text) ? said : null;
   } catch {
     // The call goes on in the original language.
     return null;

@@ -32,11 +32,11 @@ flowchart TD
     Factory -->|"MOCK_MODE=true"| Mock
     Factory -->|"MOCK_MODE=false"| Live
 
-    Live --> S105["Sarvam 105B (Reasoning & Dialogue)"]
+    Live --> S105["Sarvam 105B (Reasoning, Dialogue & Interpreting)"]
     Live --> Prism["Sarvam Prism (Calibrated Probabilities)"]
     Live --> DocAI["Document AI (Sarvam Vision OCR)"]
     Live --> Speech["Saaras STT + Bulbul TTS"]
-    Live --> Mayura["Mayura (Translation / Transliteration)"]
+    Live --> Mayura["Mayura (Fixed Lines in 9 More Languages)"]
 ```
 
 ---

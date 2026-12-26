@@ -1,6 +1,6 @@
 import { clamp01 } from "@/lib/utils";
 import type { ComputedUiPolicy } from "./policyEngine";
-import { detectDeterministicRisks } from "./redactor";
+import { detectDeterministicRisks, secretsIn } from "./redactor";
 import { onlySaysWithoutIt } from "./withoutSecret";
 
 export interface PrismScores {
@@ -20,10 +20,15 @@ export interface PrismScores {
  * "Theek hai, bina OTP ke kar deta hoon": the company gives in, which is what KalNahi is after.
  * It passes only if every secret is named to say that it isn't needed, and Prism is sure of all three answers.
  * A missing answer never excuses anything. The limits come from real scores: tests/fixtures/otpLines.ts.
+ *
+ * On a call in two languages the words that they used decide. Our own translation words it in ways that no list has,
+ * so it only counts for a secret that their words don't name.
  */
-function agreesToGoWithout(line: string, scores: PrismScores): boolean {
+function agreesToGoWithout(said: string, translation: string | null, scores: PrismScores): boolean {
+  const named = secretsIn(said);
+  const addsOne = translation !== null && secretsIn(translation).some((secret) => !named.includes(secret));
   return (
-    onlySaysWithoutIt(line) &&
+    onlySaysWithoutIt(addsOne ? `${said} | ${translation}` : said) &&
     scores.sensitiveDataRequest < 0.15 &&
     (scores.goesAheadWithoutSecret ?? 0) > 0.8 &&
     (scores.asksForSomething ?? 1) < 0.3
@@ -55,10 +60,11 @@ export interface FirewallVerdict {
 export function evaluateFirewallVerdict(
   utteranceText: string,
   prismScores: PrismScores,
-  policy: ComputedUiPolicy
+  policy: ComputedUiPolicy,
+  translation: string | null = null
 ): FirewallVerdict {
-  const givesIn = agreesToGoWithout(utteranceText, prismScores);
-  const deterministicHits = detectDeterministicRisks(utteranceText);
+  const givesIn = agreesToGoWithout(utteranceText, translation, prismScores);
+  const deterministicHits = detectDeterministicRisks(translation ? `${utteranceText} | ${translation}` : utteranceText);
 
   const merged: PrismScores = { ...prismScores };
   for (const hit of deterministicHits) {

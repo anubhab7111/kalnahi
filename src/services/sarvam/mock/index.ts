@@ -40,6 +40,11 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
         return repLine({ category, vendorName, amountInr, language, turnNumber });
       },
 
+      async interpretLine({ text, language }) {
+        await sleep(90);
+        return scriptedTranslation(text, language) ?? text;
+      },
+
       async summarizeCallOutcome({ language, history }) {
         await sleep(180);
         const number = ticketFrom(history);

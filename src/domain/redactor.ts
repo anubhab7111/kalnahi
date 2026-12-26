@@ -116,6 +116,12 @@ export function findSecret(text: string): { secret: Secret; matchedTerm: string 
   return null;
 }
 
+/** Every kind of secret that a line names. */
+export function secretsIn(text: string): Secret[] {
+  const normalized = text.normalize("NFC");
+  return SECRET_TERMS.filter(([, pattern]) => pattern.test(normalized)).map(([secret]) => secret);
+}
+
 const COERCION_TERMS = [
   /\b(account\s*(will\s*be\s*)?blocked|legal\s*action|police|arrest|immediately\s*disconnect)\b/i,
   /\b(abhi\s*nahi\s*bataya\s*toh|cancel\s*nahi\s*hoga\s*aaj|last\s*chance)\b/i,

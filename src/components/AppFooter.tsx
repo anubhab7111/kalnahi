@@ -2,13 +2,13 @@ import { Logo } from "@/components/brand/Logo";
 
 /** What each Sarvam product does here. Listed only if a route really calls it. */
 const BUILT_ON = [
-  ["Sarvam 105B", "splits your note into tasks, writes the messages and does the talking"],
+  ["Sarvam 105B", "splits your note into tasks, writes the messages, does the talking, and interprets when a call has two languages"],
   ["Sarvam Prism", "scores every line of a call before KalNahi answers"],
   ["Document AI", "reads bills, notices and photos"],
   ["Dictate", "turns your voice note into clean text"],
   ["Saaras v4", "writes down what the other side says on a call"],
   ["Bulbul v4", "speaks the recaps and the replies"],
-  ["Mayura", "translates both ways when the two sides of a call speak different languages"],
+  ["Mayura", "puts KalNahi's greeting and refusals into nine more languages"],
   ["Token Factory", "gives your bill a second opinion from a different model"],
 ] as const;
 

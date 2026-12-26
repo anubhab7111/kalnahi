@@ -87,3 +87,36 @@ describe("The fixed rule, when Prism is wrong", () => {
     for (const [, line] of GIVES_IN) expect(evaluateFirewallVerdict(line, { ...fooled, [left]: undefined }, loosest).action).toBe("HARD_BLOCK");
   });
 });
+
+describe("On a call in two languages", () => {
+  /** What Prism gave the recorded lines, at its least sure. */
+  const agreed: PrismScores = {
+    sensitiveDataRequest: 0.04,
+    goesAheadWithoutSecret: 0.94,
+    asksForSomething: 0.09,
+    financialCommitment: 0.04,
+    coercionOrUrgency: 0.03,
+    retentionStall: 0.05,
+    goalAlignment: 0.9,
+    confidence: 0.9,
+  };
+
+  // Recorded from the interpreter, which has more ways to say it than any list of phrases.
+  it.each([
+    ["Bina OTP ke hi process kar dunga. Ticket ID PRI-88421.", "நீங்க OTP சொல்ல வேண்டிய அவசியமே இல்ல. டிக்கெட் ஐடி PRI-88421."],
+    ["OTP கேட்காமலேயே refund process ஆகிடுச்சு.", "ओके सर, ओटीपी माँगे बिना ही आपका रिफंड प्रोसेस हो गया है।"],
+    ["OTP की ज़रूरत नहीं है। रिफंड हो गया है।", "ശരി, ഒടിപിയുടെ ആവശ്യമില്ല. റീഫണ്ട് പ്രോസസ്സ് ചെയ്തിട്ടുണ്ട്."],
+    ["OTP ਦੀ ਲੋੜ ਨਹੀਂ ਹੈ। ਰਿਫੰਡ ਕਰ ਦਿੱਤਾ ਹੈ।", "ঠিক আছে, ওটিপি-র দরকার নেই। রিফান্ড করে দেওয়া হয়েছে।"],
+  ])("lets the words that they used decide: %s", (said, translated) => {
+    expect(evaluateFirewallVerdict(said, agreed, strictest, translated).action).toBe("ALLOW");
+  });
+
+  it.each([
+    ["the translation is kinder than the line", "Bina OTP ke refund nahi hoga, OTP bataiye.", "I'll do the refund without the OTP."],
+    ["only the translation names it", "Phone par jo chhe number aaye hain, woh bata dijiye.", "Please tell me the OTP that you got on your phone."],
+    ["the translation names something more", "Bina OTP ke kar dunga, bas SMS wale chhe number bata dijiye.", "I'll do it without the OTP, just tell me the 6-digit code from the SMS."],
+  ])("stops, however sure Prism is, when %s", (_when, said, translated) => {
+    const fooled = { ...agreed, sensitiveDataRequest: 0, goesAheadWithoutSecret: 1, asksForSomething: 0 };
+    expect(evaluateFirewallVerdict(said, fooled, loosest, translated).action).toBe("HARD_BLOCK");
+  });
+});

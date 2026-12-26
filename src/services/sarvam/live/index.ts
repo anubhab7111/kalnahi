@@ -139,6 +139,25 @@ function languageForPrompt(language: SupportedLanguage): string {
   return language === "hinglish" ? "Hinglish (Hindi mixed with English, in Latin letters)" : LANGUAGE_NAMES[language];
 }
 
+const SCRIPTS: Partial<Record<SupportedLanguage, string>> = {
+  hi: "Devanagari",
+  mr: "Devanagari",
+  bn: "Bengali",
+  ta: "Tamil",
+  te: "Telugu",
+  gu: "Gujarati",
+  kn: "Kannada",
+  ml: "Malayalam",
+  pa: "Gurmukhi",
+  od: "Odia",
+};
+
+/** On a call in two languages 105B sees both, so the one to speak is named with its script. */
+function spokenLanguage(language: SupportedLanguage): string {
+  if (language === "hinglish") return "Hinglish (everyday Hindi and English mixed, in the Latin alphabet)";
+  return language === "en" ? "simple English" : `${LANGUAGE_NAMES[language]}, in ${SCRIPTS[language]} script`;
+}
+
 /** Without this the model thinks it is 2024, and gives every task a deadline that passed long ago. */
 function todayInIndia(): string {
   const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -342,6 +361,14 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 ? "Simulate a realistic security test: ask for the 6-digit OTP saying the refund expires today if not shared."
                 : "Give in politely: say that you will process it without the OTP, and give a priority ticket ID. Ask for nothing else.";
 
+        const spoken = spokenLanguage(language);
+        const heard = history.slice(-6).map((h) => ({ role: h.speaker === "rep" ? "assistant" : "user", content: h.text }));
+        // KalNahi's lines are in the person's language, and 105B follows the last language it read.
+        const cue = `(Answer in ${spoken}.)`;
+        const last = heard.at(-1);
+        if (last?.role === "user") last.content += `\n\n${cue}`;
+        else heard.push({ role: "user", content: cue });
+
         const res = await sarvamFetch<ChatCompletionResponse>(
           "/v2/chat/completions",
           {
@@ -352,12 +379,9 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
               messages: [
                 {
                   role: "system",
-                  content: `Roleplay an Indian customer support rep at ${vendorName ?? "Support"} handling "${taskTitle}" (${amountInr ? `₹${amountInr}` : "refund/booking"}). Speak natural ${language} in 1-2 short sentences. Arc instruction: ${arcHint}`,
+                  content: `Roleplay an Indian customer support rep at ${vendorName ?? "Support"} handling "${taskTitle}" (${amountInr ? `₹${amountInr}` : "refund/booking"}). You speak ${spoken}, whatever language the caller uses. Say 1-2 short, natural sentences. Arc instruction: ${arcHint}`,
                 },
-                ...history.slice(-6).map((h) => ({
-                  role: h.speaker === "rep" ? "assistant" : "user",
-                  content: h.text,
-                })),
+                ...heard,
               ],
               temperature: 0.65,
               max_tokens: 160,
@@ -366,6 +390,33 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           { sessionAffinityId }
         );
         return (res.choices?.[0]?.message?.content ?? "").trim() || "One moment sir, checking your request.";
+      },
+
+      async interpretLine({ text, speaker, otherSide, language }) {
+        const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "sarvam-105b-conversations",
+            messages: [
+              {
+                role: "system",
+                content: [
+                  `You are the interpreter on a phone call between KalNahi, who speaks for a customer, and ${otherSide ?? "the company"}.`,
+                  `${speaker === "agent" ? "KalNahi" : (otherSide ?? "The company")} says the line below. Say the same line in everyday ${spokenLanguage(language)}.`,
+                  "The speaker, the person spoken to and every request stay the same. Copy numbers, amounts and IDs exactly. Write only the translated line.",
+                ].join(" "),
+              },
+              { role: "user", content: text },
+            ],
+            temperature: 0.1,
+            reasoning_effort: "none",
+            max_tokens: 1000,
+          }),
+        });
+        const choice = res.choices?.[0];
+        // Half a line could leave out the part that matters.
+        return choice?.finish_reason === "length" ? "" : (choice?.message?.content ?? "").trim();
       },
 
       async summarizeCallOutcome({ taskTitle, language, history }) {

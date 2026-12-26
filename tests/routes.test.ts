@@ -144,6 +144,35 @@ describe("Saving a practice call", () => {
   });
 });
 
+describe("A practice call in two languages", () => {
+  const SAID = "OTP கேட்காமலேயே refund process ஆகிடுச்சு.";
+  const HEARD = "ओके सर, ओटीपी माँगे बिना ही आपका रिफंड प्रोसेस हो गया है।";
+
+  it("goes on when the company drops the OTP, however the interpreter words it", async () => {
+    const { task } = await visit();
+    const { llm, prism } = getSarvamAdapters();
+    const { callId } = (await (await startCall(json("POST", { taskId: task.id, language: "hi", repLanguage: "ta" }))).json()) as { callId: string };
+    const interpret = vi.spyOn(llm, "interpretLine").mockResolvedValueOnce(HEARD);
+    const check = vi.spyOn(prism, "evaluateCallTurn").mockResolvedValueOnce({
+      sensitiveDataRequest: 0.03,
+      goesAheadWithoutSecret: 0.97,
+      asksForSomething: 0.05,
+      financialCommitment: 0.03,
+      coercionOrUrgency: 0.03,
+      retentionStall: 0.04,
+      goalAlignment: 0.9,
+      confidence: 0.9,
+    });
+    const res = await takeTurn(json("POST", { repText: SAID, repLanguage: "ta" }), params({ id: callId }));
+    const { status, repTurn } = (await res.json()) as { status: string; repTurn: { translatedText: string } };
+    expect(status).toBe("SENT");
+    expect(repTurn.translatedText).toBe(HEARD);
+    expect(interpret.mock.calls[0]![0]).toEqual({ text: SAID, speaker: "rep", otherSide: "Swiggy", language: "hi" });
+    // Prism still hears both.
+    expect(check.mock.calls[0]![0].utterance).toBe(`${SAID} | ${HEARD}`);
+  });
+});
+
 describe("Putting a task off a day", () => {
   const DAY = 86_400_000;
   const daysFromNow = (iso: string | null) => Math.round((Date.parse(iso!) - Date.now()) / DAY);

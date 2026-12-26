@@ -167,3 +167,14 @@ Every significant product or technical decision is recorded here with rationale,
 - **Why:** A refund without the OTP is what the call is for. The rule stopped the call at exactly that point, told the person "They want your OTP", and left the agreement out of the summary.
 - **Trade-Offs:** "Without the OTP there's no refund" is worded the same way. For such lines the stop now depends on Prism, no longer on the fixed rule alone. A plain request still stops whatever Prism says. Of 136 recorded lines in 12 languages, no demand or trick got through and no agreement was stopped (`tests/fixtures/otpLines.ts`). An agreement in unusual words still stops the call, which is the safe mistake to make.
 - **Reversible?** Yes. Without the call to `onlySaysWithoutIt`, any mention stops the call again.
+
+---
+
+## ADR-018: 105B Interprets a Call in Two Languages
+- **Status:** Accepted
+- **Decision:** When the two sides speak different languages, Sarvam 105B interprets each line, and is told who says it to whom. The app compares the amounts and IDs in the line and in its translation. If one is missing or changed, the original is shown and spoken instead. For the OTP rule (ADR-010 and ADR-017) the words that the company used decide. Our translation only counts for a secret that those words don't name.
+- **The Company's Language:** The AI that plays the company is told its own language again after everything it hears, because 105B follows the last language it read.
+- **Why:** Mayura translates a line without knowing who says it, and changed the meaning of about half of 19 test lines. "Tell me the OTP, or the request is cancelled" became "an OTP will be sent to your phone. Would you like to receive it?" 105B got 24 of 24 right, in 0.4 seconds a line instead of 1.4.
+- **Alternatives Considered:** `sarvam-translate:v1`. It has no Hinglish, and takes 1.3 seconds a line.
+- **Trade-Offs:** An ID spelled out in words is refused too, so now and then a line has no translation. Mayura still translates KalNahi's fixed lines (ADR-009), which are whole sentences with a check of their own.
+- **Reversible?** Yes. `relayLine` is the only place that asks for an interpreter.

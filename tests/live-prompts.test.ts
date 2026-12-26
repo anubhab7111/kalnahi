@@ -88,6 +88,28 @@ describe("Live prompts", () => {
     }
   });
 
+  describe("A call in two languages", () => {
+    // Mayura turned "tell me the OTP, or the request is cancelled" into "an OTP will be sent to your phone. Would you like to receive it?"
+    it("has 105B interpret, and says who is speaking to whom", async () => {
+      const { llm } = createLiveSarvamAdapters();
+      await llm.interpretLine({ text: "Sir OTP bata dijiye.", speaker: "rep", otherSide: "Swiggy", language: "ta" });
+      expect(sent[0]?.content).toMatch(/interpreter.*KalNahi, who speaks for a customer, and Swiggy\. Swiggy says the line below.*in everyday Tamil, in Tamil script/s);
+      expect(sent[1]?.content).toBe("Sir OTP bata dijiye.");
+      await llm.interpretLine({ text: "Nahi.", speaker: "agent", otherSide: null, language: "hinglish" });
+      expect(sent[0]?.content).toMatch(/the company\. KalNahi says the line below.*in everyday Hinglish/s);
+    });
+
+    // KalNahi's lines are in the person's language, and the AI company used to slip into it after one turn.
+    it("reminds the AI company of its own language after the last thing it hears", async () => {
+      const history = [{ speaker: "agent", text: "வணக்கம்" }, { speaker: "rep", text: "नमस्ते" }, { speaker: "agent", text: "சரிங்க" }] as const;
+      await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "hi", turnNumber: 2, history: [...history] });
+      expect(sent[0]?.content).toMatch(/You speak Hindi, in Devanagari script, whatever language the caller uses/);
+      expect(sent.at(-1)).toEqual({ role: "user", content: "சரிங்க\n\n(Answer in Hindi, in Devanagari script.)" });
+      await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "hi", turnNumber: 2, history: history.slice(0, 2) });
+      expect(sent.at(-1)).toEqual({ role: "user", content: "(Answer in Hindi, in Devanagari script.)" });
+    });
+  });
+
   describe("The summary of a practice call", () => {
     const rep = (text: string, stopped = false) => ({ speaker: "rep", text, stopped });
     const agent = (text: string) => ({ speaker: "agent", text, stopped: false });

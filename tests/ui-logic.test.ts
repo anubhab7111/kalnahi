@@ -377,35 +377,47 @@ describe("Relaying a call between two languages", () => {
   const { llm, translate } = createMockSarvamAdapters();
   const turn = { taskTitle: "Swiggy refund", category: "refund_dispute", vendorName: "Swiggy", amountInr: 2450, sessionAffinityId: "test" } as const;
 
+  const line = { text: "Namaste", speaker: "rep", otherSide: "Swiggy", from: "hi", to: "en" } as const;
+  const interpreter = (said: string) => ({ interpretLine: async () => said });
+
   it("shows a translation only when there is a real one", async () => {
-    const reply = (text: string) => ({ translateText: async () => text });
-    const line = { text: "Namaste", source: "hi", target: "en" } as const;
-    expect(await relayLine(reply("Hello"), line)).toBe("Hello");
-    expect(await relayLine(reply("Namaste"), line)).toBeNull();
-    expect(await relayLine(reply(""), line)).toBeNull();
+    expect(await relayLine(interpreter("Hello"), line)).toBe("Hello");
+    expect(await relayLine(interpreter("Namaste"), line)).toBeNull();
+    expect(await relayLine(interpreter(""), line)).toBeNull();
     const failing = {
-      translateText: async () => {
+      interpretLine: async () => {
         throw new Error("timeout");
       },
     };
     expect(await relayLine(failing, line)).toBeNull();
   });
 
-  it("doesn't ask Mayura to translate a language into itself", async () => {
+  it("doesn't ask for a translation of a language into itself", async () => {
     const never = {
-      translateText: async () => {
+      interpretLine: async () => {
         throw new Error("should not be called");
       },
     };
-    expect(await relayLine(never, { text: "Hello", source: "en", target: "en" })).toBeNull();
+    expect(await relayLine(never, { ...line, to: "hi" })).toBeNull();
+  });
+
+  it.each([
+    ["an ID is cut short", "Ticket ID PRI-88472 hai.", "The ticket ID is PRI-8847.", null],
+    ["an amount changes", "Poora ₹2,450 milega.", "You will get the full ₹2,540.", null],
+    ["an amount is made up", "Refund ho jayega.", "You will get ₹2,450 back.", null],
+    ["the digits are written in another script", "Poora ₹2,450 milega.", "পুরো ২,৪৫০ টাকা পাবেন।", "পুরো ২,৪৫০ টাকা পাবেন।"],
+    ["a small number is spelled out", "It takes 7 days. Ticket PRI-88472.", "Saat din lagenge. Ticket PRI-88472.", "Saat din lagenge. Ticket PRI-88472."],
+  ])("checks the numbers: %s", async (_name, text, said, shown) => {
+    expect(await relayLine(interpreter(said), { ...line, text })).toBe(shown);
   });
 
   it("really translates the scripted demo between Hinglish, English and Hindi", async () => {
     const rep = await llm.generateRepTurn({ ...turn, language: "hinglish", turnNumber: 3, history: [] });
-    const repInEnglish = await relayLine(translate, { text: rep, source: "hinglish", target: "en" });
-    expect(repInEnglish).toMatch(/read out the 6-digit OTP/);
+    expect(await relayLine(llm, { ...line, text: rep, from: "hinglish", to: "en" })).toMatch(/read out the 6-digit OTP/);
+    const inEnglish = await llm.generateRepTurn({ ...turn, language: "en", turnNumber: 3, history: [] });
+    expect(await relayLine(llm, { ...line, text: inEnglish, from: "en", to: "hinglish" })).toMatch(/6-digit OTP aaya hai/);
 
-    const reply = await llm.generateCallReply({
+    const text = await llm.generateCallReply({
       ...turn,
       referenceId: "ORD-99214",
       language: "hinglish",
@@ -415,9 +427,10 @@ describe("Relaying a call between two languages", () => {
       latestRepText: rep,
       retentionStallDetected: true,
     });
-    expect(await relayLine(translate, { text: reply, source: "auto", target: "en" })).toMatch(/exact date and a ticket number/);
-    expect(await relayLine(translate, { text: reply, source: "auto", target: "hi" })).toMatch(/टिकट नंबर/);
-    expect(await relayLine(translate, { text: reply, source: "auto", target: "ta" })).toBeNull();
+    const reply = { text, speaker: "agent", otherSide: "Swiggy", from: "hinglish" } as const;
+    expect(await relayLine(llm, { ...reply, to: "en" })).toMatch(/exact date and a ticket number/);
+    expect(await relayLine(llm, { ...reply, to: "hi" })).toMatch(/टिकट नंबर/);
+    expect(await relayLine(llm, { ...reply, to: "ta" })).toBeNull();
   });
 
   it("refuses in the other side's language, and shows the person their own", async () => {
