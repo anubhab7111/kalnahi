@@ -49,7 +49,7 @@ export default function WorkspacePage() {
     const count = result.tasks.length;
     const outcome =
       count === 1
-        ? "It's ready. The plan, the message and the call are waiting below."
+        ? "It's ready. The plan, the message and the practice call are waiting below."
         : `That was ${count} tasks in one, so KalNahi split them${result.links.length > 0 ? " and kept them linked" : ""}.`;
     const heard = result.transcribedText
       ? next?.mockMode
@@ -105,7 +105,7 @@ export default function WorkspacePage() {
                 Not tomorrow. Today.
               </h1>
               <p className="mt-2 max-w-[34ch] text-lg">
-                KalNahi reads the paperwork, writes the message and makes the call. It never gives out your OTP.
+                KalNahi reads the paperwork, writes the message and practises the call with you. It never gives out your OTP.
               </p>
             </div>
             <IntakeComposer

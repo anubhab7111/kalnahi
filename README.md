@@ -2,7 +2,7 @@
 
 # KalNahi (कल नहीं) — Finish the Task You've Been Avoiding
 
-**Not tomorrow. Today.** KalNahi reads the paperwork, writes the message and makes the call. It never gives out your OTP.
+**Not tomorrow. Today.** KalNahi reads the paperwork, writes the message and practises the call with you. It never gives out your OTP.
 
 > **Live App:** [`https://kalnahi-d5ti.vercel.app/`](https://kalnahi-d5ti.vercel.app/) &nbsp;·&nbsp;
 > **Track:** Sarvam Year-End Hackathon — *Resolution 05: Stop Procrastinating* &nbsp;·&nbsp;

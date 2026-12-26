@@ -27,7 +27,7 @@ The mark is a rebus. कल crossed out reads as the name itself: *kal nahi*.
 | :-- | :-- |
 | Promise | **Not tomorrow. Today.** |
 | Sign-off, for the end of a video or a post | **Kal nahi. OTP bhi nahi.** |
-| One sentence | KalNahi reads the paperwork, writes the message and makes the call. It never gives out your OTP. |
+| One sentence | KalNahi reads the paperwork, writes the message and practises the call with you. It never gives out your OTP. |
 
 Write **KalNahi**, one word with a capital K and N. In Hindi, कल नहीं.
 
