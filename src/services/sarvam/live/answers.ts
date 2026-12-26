@@ -167,28 +167,50 @@ export const rewriteOf = (current: string): Shape<DraftGenerationResult> =>
 
 export const CALL_SUMMARY: Shape<{ outcomeSummary: string }> = z.object({ outcomeSummary: text });
 
-/** The page prints facts and warnings as text, so a nested list or a missing value is left out. */
-export const DOCUMENT_FACTS: Shape<Omit<ParsedDocumentResult, "rawTextPreview">> = z.object({
-  docType: z.enum(["bill", "notice", "receipt", "medical", "insurance", "general"]).catch("general"),
-  vendorName: optionalText,
-  referenceId: optionalText,
-  amountInr: rupees,
-  dueDate: day,
-  extractedFields: z
-    .record(z.unknown())
-    .catch({})
-    .transform((fields) =>
-      Object.fromEntries(
-        Object.entries(fields).flatMap(([name, value]): Array<[string, string]> => {
-          const shown = optionalText.parse(value);
-          return shown === null ? [] : [[name, shown]];
-        })
-      )
-    ),
-  redFlags: z
-    .array(z.unknown())
-    .catch([])
-    .transform((flags) => flags.flatMap((flag) => text.safeParse(flag).data ?? [])),
-  plainSummary: text,
-  ocrConfidence: score(1, 0),
-});
+const ZERO = /^\D*0+(?:\.0+)?$/;
+
+/**
+ * Something wrong on a paper, with the rupees or the last day that it's about. 105B likes a full list, and pads it
+ * with "the bill is unpaid" and "the discharge summary costs ₹0.00". What costs nothing is left out.
+ */
+const problem = z
+  .object({ rupees: z.unknown(), lastDay: day, problem: text })
+  .transform((flag) => (rupees.parse(flag.rupees) !== null || (flag.lastDay && !ZERO.test(String(flag.rupees))) ? flag.problem : null));
+
+/** Only these make offers. On a bill 105B makes one up: "if you pay, you lose the right to complain". */
+const CAN_OFFER: ReadonlySet<string> = new Set(["notice", "insurance", "general"]);
+
+export const DOCUMENT_FACTS: Shape<Omit<ParsedDocumentResult, "rawTextPreview">> = z
+  .object({
+    docType: z.enum(["bill", "notice", "receipt", "medical", "insurance", "general"]).catch("general"),
+    vendorName: optionalText,
+    referenceId: optionalText,
+    toPay: rupees,
+    paidOrClaimed: rupees,
+    dueDate: day,
+    // The page prints these as text, so a nested list or a missing value is left out.
+    extractedFields: z
+      .record(z.unknown())
+      .catch({})
+      .transform((fields) =>
+        Object.fromEntries(
+          Object.entries(fields).flatMap(([name, value]): Array<[string, string]> => {
+            const shown = optionalText.parse(value);
+            return shown === null ? [] : [[name, shown]];
+          })
+        )
+      ),
+    redFlags: z
+      .array(z.unknown())
+      .catch([])
+      .transform((flags) => flags.flatMap((flag) => problem.safeParse(flag).data ?? []).slice(0, 4)),
+    whatItIs: text,
+    whatToCheck: optionalText,
+    lostByAgreeing: optionalText,
+    ocrConfidence: score(1, 0),
+  })
+  .transform(({ toPay, paidOrClaimed, whatItIs, whatToCheck, lostByAgreeing, ...facts }) => {
+    // Left to itself, the summary repeats the sender: "You must accept the voucher within 3 days."
+    const next = (CAN_OFFER.has(facts.docType) && lostByAgreeing) || whatToCheck;
+    return { ...facts, amountInr: toPay ?? paidOrClaimed, plainSummary: next ? `${whatItIs} ${next}` : whatItIs };
+  });

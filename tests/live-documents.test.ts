@@ -38,14 +38,17 @@ const RESULTS = {
 };
 
 const FACTS = {
-  docType: "medical",
+  docType: "bill",
   vendorName: "Apollo",
   referenceId: "INV-AP-88214",
-  amountInr: 18450,
+  toPay: 18450,
+  paidOrClaimed: null,
   dueDate: "2026-12-27T23:59:59Z",
   extractedFields: { "Total to pay": "₹18,450", "Units used": 412, services: [{ description: "Pack B", amount: 2200 }], notes: null },
-  redFlags: ["Pack B is charged twice.", { flag: "odd" }, ""],
-  plainSummary: "The bill is ₹18,450. One pack is charged twice.",
+  redFlags: [{ rupees: 2200, lastDay: null, problem: "Pack B is billed twice, ₹2,200 too much." }, { flag: "odd" }, ""],
+  whatItIs: "This is a hospital bill of ₹18,450.",
+  whatToCheck: "Ask the billing desk to remove one ₹2,200 charge.",
+  lostByAgreeing: null,
   ocrConfidence: 0.92,
 };
 
@@ -105,7 +108,12 @@ describe("Reading a bill with Document AI", () => {
 
   it("returns what the bill says", async () => {
     const { value } = await readBill();
-    expect(value).toMatchObject({ docType: "medical", vendorName: "Apollo", amountInr: 18450, plainSummary: FACTS.plainSummary });
+    expect(value).toMatchObject({
+      docType: "bill",
+      vendorName: "Apollo",
+      amountInr: 18450,
+      plainSummary: "This is a hospital bill of ₹18,450. Ask the billing desk to remove one ₹2,200 charge.",
+    });
     expect(value?.dueDate).toMatch(/^2026-12-27/);
   });
 
@@ -114,17 +122,63 @@ describe("Reading a bill with Document AI", () => {
     expect(chats[0]?.messages[0]?.content).toMatch(/dueDate: the last day to pay, reply or claim/);
   });
 
-  it("has 105B write down what an offer costs before the summary, which once urged a voucher that waives the refund", async () => {
+  it("has 105B write down what a problem costs before the sentence, which once doubled a ₹2,200 charge", async () => {
     await readBill();
     const prompt = chats[0]?.messages[0]?.content ?? "";
-    expect(prompt).toMatch(/lostByAgreeing: what the person gives up by accepting/);
-    expect(prompt.indexOf('"lostByAgreeing"')).toBeLessThan(prompt.indexOf('"plainSummary"'));
+    expect(prompt.indexOf('"rupees"')).toBeGreaterThan(-1);
+    expect(prompt.indexOf('"rupees"')).toBeLessThan(prompt.indexOf('"problem"'));
+    expect(prompt).toMatch(/on two lines, that is the amount of one line, not of both/);
+  });
+
+  it("keeps a problem only if it costs something, because 105B pads the list", async () => {
+    facts = {
+      ...FACTS,
+      redFlags: [
+        { rupees: "₹420", lastDay: null, problem: "Nobody explains a surcharge of ₹420." },
+        { rupees: null, lastDay: "2026-12-28", problem: "Pay by 28 December." },
+        { rupees: null, lastDay: null, problem: "The bill is unpaid." },
+        { rupees: 0, lastDay: "2026-12-28", problem: "The discharge summary costs ₹0.00." },
+      ],
+    };
+    expect((await readBill()).value?.redFlags).toEqual(["Nobody explains a surcharge of ₹420.", "Pay by 28 December."]);
+  });
+
+  it("shows four problems at most, because one bill came back with eight", async () => {
+    facts = { ...FACTS, redFlags: Array.from({ length: 8 }, (_, i) => ({ rupees: 10 + i, lastDay: null, problem: `Problem ${i + 1}` })) };
+    expect((await readBill()).value?.redFlags).toEqual(["Problem 1", "Problem 2", "Problem 3", "Problem 4"]);
+  });
+
+  it("says what the person loses by accepting an offer, because a summary once urged a voucher that waives the refund", async () => {
+    facts = { ...FACTS, docType: "notice", whatToCheck: "Accept the voucher in 3 days.", lostByAgreeing: "If you agree, you give up the cash refund." };
+    expect((await readBill()).value?.plainSummary).toBe("This is a hospital bill of ₹18,450. If you agree, you give up the cash refund.");
+  });
+
+  it("doesn't take a bill for an offer, as 105B often does", async () => {
+    facts = { ...FACTS, lostByAgreeing: "If you agree, you can't complain any more." };
+    expect((await readBill()).value?.plainSummary).toMatch(/Ask the billing desk to remove one ₹2,200 charge\.$/);
+  });
+
+  it("asks apart for what is to be paid and what was paid, because one field for both mixed them up", async () => {
+    await readBill();
+    const prompt = chats[0]?.messages[0]?.content ?? "";
+    expect(prompt).toMatch(/^toPay: the total that the person is asked to pay/m);
+    expect(prompt).toMatch(/^paidOrClaimed: the total that the person already paid or claimed.*before any deduction/m);
+  });
+
+  it.each([
+    ["a bill with an advance", { toPay: 8450, paidOrClaimed: 10000 }, 8450],
+    ["a refund", { toPay: null, paidOrClaimed: 6840 }, 6840],
+    ["a receipt, where nothing is left to pay", { toPay: 0, paidOrClaimed: 163 }, 163],
+    ["a paper without an amount", { toPay: null, paidOrClaimed: null }, null],
+  ])("takes the right amount from %s", async (_, amounts, wanted) => {
+    facts = { ...FACTS, ...amounts };
+    expect((await readBill()).value?.amountInr).toBe(wanted);
   });
 
   it("keeps only facts and warnings that the page can show as text", async () => {
     const { value } = await readBill();
     expect(value?.extractedFields).toEqual({ "Total to pay": "₹18,450", "Units used": "412" });
-    expect(value?.redFlags).toEqual(["Pack B is charged twice."]);
+    expect(value?.redFlags).toEqual(["Pack B is billed twice, ₹2,200 too much."]);
   });
 
   it("says so when no text comes back, and doesn't let 105B guess", async () => {
@@ -152,7 +206,7 @@ describe("Reading a bill with Document AI", () => {
   });
 
   it("says so when 105B can't make sense of the text", async () => {
-    facts = { ...FACTS, plainSummary: "" };
+    facts = { ...FACTS, whatItIs: "" };
     expect((await readBill()).error).toMatchObject({ code: "SARVAM_UPSTREAM_ERROR", message: expect.stringMatching(/couldn't make sense of it/i) });
     expect(chats).toHaveLength(2);
   });

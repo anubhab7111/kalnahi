@@ -678,19 +678,20 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           );
         }
 
-        // Nothing reads lostByAgreeing. Writing it down first keeps 105B from telling people to accept a bad offer.
         const facts = await askForJson({
           system: [
             "You read Indian bills, notices and medical papers for someone who finds them hard.",
             todayInIndia(),
-            'Return STRICT JSON ONLY: { "docType": "bill|notice|receipt|medical|insurance|general", "vendorName": "string|null", "referenceId": "string|null", "amountInr": number|null, "dueDate": "YYYY-MM-DD|null", "extractedFields": { "Label": "value" }, "redFlags": ["..."], "lostByAgreeing": "string|null", "plainSummary": "...", "ocrConfidence": 0.0-1.0 }',
-            "amountInr: the total to pay. For a refund, the full amount the person paid, before any deduction.",
+            'Return STRICT JSON ONLY: { "docType": "bill|notice|receipt|medical|insurance|general", "vendorName": "string|null", "referenceId": "string|null", "toPay": number|null, "paidOrClaimed": number|null, "dueDate": "YYYY-MM-DD|null", "extractedFields": { "Label": "value" }, "redFlags": [{ "rupees": number|null, "lastDay": "YYYY-MM-DD|null", "problem": "..." }], "whatItIs": "...", "whatToCheck": "...", "lostByAgreeing": "string|null", "ocrConfidence": 0.0-1.0 }',
+            "toPay: the total that the person is asked to pay. null if nobody asks them to pay.",
+            "paidOrClaimed: the total that the person already paid or claimed, as on a receipt, for a refund or in an insurance claim, before any deduction. null if they paid and claimed nothing.",
             "extractedFields: the 4 to 8 facts that matter most. Labels in plain words, such as \"Total to pay\", and short values, with amounts like ₹18,450. No lists or nested objects.",
-            "redFlags: at most 4, worst first, one short sentence each. Only a real problem with money or time: something billed twice, a charge nobody explains, a deduction, a last date. An empty list is fine.",
-            "lostByAgreeing: what the person gives up by accepting what the sender offers, such as the right to a cash refund. null if the paper offers nothing.",
-            "plainSummary: two short sentences. What this is and how much, then the most important thing to check. For an offer, that is what they lose by agreeing. Never write that they must accept it.",
+            'redFlags: real problems only, worst first, at most 4: the same item billed on two lines, a charge nobody explains, a deduction, a last date. rupees: what the person would lose or pay too much. For an item on two lines, that is the amount of one line, not of both. lastDay: the last day to act. problem: one short sentence with those rupees or that day in it, such as "The room is billed twice, ₹900 too much" or "Pay by 3 March, or ₹50 is added". Leave out whatever has neither. An empty list is fine.',
+            "whatItIs: one short sentence. What this paper is, who it is from, and how much.",
+            "whatToCheck: one short sentence. What the person should do about the worst problem. If there is none, what to check.",
+            'lostByAgreeing: one short sentence that starts with "If you agree". What the person gives up by accepting what the sender offers, such as the right to a cash refund. null if the paper offers nothing.',
             "dueDate: the last day to pay, reply or claim, if it's printed on the paper. The day of the paper itself, or of a visit or a flight, is not one.",
-            `Write the labels, redFlags and plainSummary in ${languageForPrompt(language)}, for someone with no legal or medical training.`,
+            `Write the labels, redFlags, whatItIs, whatToCheck and lostByAgreeing in ${languageForPrompt(language)}, for someone with no legal or medical training.`,
           ].join("\n"),
           user: text.slice(0, 24_000),
           shape: DOCUMENT_FACTS,
