@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sameCompany } from "@/domain/sameCompany";
 import type { DraftGenerationResult, ParsedDocumentResult, TaskDecompositionResult } from "../types";
 
 /**
@@ -45,7 +46,7 @@ const link = z.object({
   sourceTempKey: text,
   targetTempKey: text,
   relationType: z.enum(["depends_on", "shares_entity", "same_vendor", "follow_up_for"]).catch("shares_entity"),
-  sharedEntity: z.record(z.string()).catch({}),
+  sharedWords: optionalText,
 });
 
 /** A message is sent as it is, so one with a blank such as [Your Name] or [accept / reject] is no use. */
@@ -118,12 +119,12 @@ function lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.outp
 }
 
 /**
- * A plan made from this note and document. Left to itself, 105B gives almost every task a deadline,
- * so it has to quote the words that name one, and a deadline without real words is dropped.
+ * A plan made from this note and document. Left to itself, 105B gives almost every task a deadline, and any two
+ * tasks a reason to belong together, so it has to quote the words that say so. Without real words, both are dropped.
  */
 export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
   const named = (words: string | null) => words !== null && squash(source).includes(squash(words));
-  return z.object({
+  const plan = z.object({
     tasks: z
       .array(
         task.transform(({ dueWords, dueBefore, dueWeekday, dueDate, ...t }) => {
@@ -144,6 +145,17 @@ export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
       .array(z.unknown())
       .catch([])
       .transform((links) => links.flatMap((l) => link.safeParse(l).data ?? [])),
+  });
+  return plan.transform(({ tasks, links }) => {
+    const company = (tempKey: string) => tasks.find((t) => t.tempKey === tempKey)?.vendorName ?? null;
+    return {
+      tasks,
+      links: links.map(({ relationType, sharedWords, ...pair }): TaskDecompositionResult["links"][number] => {
+        if (sameCompany(company(pair.sourceTempKey), company(pair.targetTempKey))) return { ...pair, relationType: "same_vendor", sharedEntity: {} };
+        if (!named(sharedWords)) return { ...pair, relationType: "shares_entity", sharedEntity: {} };
+        return { ...pair, relationType, sharedEntity: { contextNote: `Both are about “${sharedWords}”` } };
+      }),
+    };
   });
 };
 

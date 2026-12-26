@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describeLink } from "@/domain/plainLanguage";
 import { createLiveSarvamAdapters } from "@/services/sarvam/live";
 
 /** What KalNahi does with Sarvam 105B's answers, good and bad. The answers are cut down from real ones. */
@@ -40,7 +41,7 @@ const PLAN = {
       draft: { channel: "whatsapp", subject: null, body: "Namaste, bill breakdown bhej dijiye." },
     },
   ],
-  links: [{ sourceTempKey: "t_1", targetTempKey: "t_2", relationType: "shares_entity", sharedEntity: { contextNote: "Ek hi note se" } }],
+  links: [{ sourceTempKey: "t_1", targetTempKey: "t_2", relationType: "shares_entity", sharedWords: null }],
 };
 
 /** All 1,800 tokens went on thinking, so nothing was written. This was half of the live answers. */
@@ -187,6 +188,33 @@ describe("Plans from Sarvam 105B", () => {
     const result = await plan("Renew my passport Before 15 March. The Amazon refund is late too.");
     expect(result.tasks.map((t) => t.dueDate?.slice(0, 10) ?? null)).toEqual(["2027-03-15", null, null]);
     expect(result.tasks[0]).not.toHaveProperty("dueWords");
+  });
+
+  describe("linking two tasks from one note", () => {
+    const NOTE = "Hospital ne Mummy ke discharge bill mein ₹2,200 do baar lagaya, aur wahi bill insurance ko bhejna hai";
+    /** What the page says about the link, when 105B links the two tasks like this. */
+    async function linkNote(link: Record<string, unknown>, companies: [string | null, string | null] = ["Apollo", null]) {
+      const linked = PLAN.tasks.map((task, i) => ({ ...task, vendorName: companies[i] }));
+      answers = [{ body: answer({ tasks: linked, links: [{ sourceTempKey: "t_1", targetTempKey: "t_2", ...link }] }) }];
+      const [saved] = (await plan(NOTE)).links;
+      return describeLink({ relationType: saved!.relationType, sharedEntityJson: JSON.stringify(saved!.sharedEntity) });
+    }
+
+    it("says what both are about, in the note's own words", async () => {
+      expect(await linkNote({ relationType: "depends_on", sharedWords: "Mummy ke discharge bill" })).toBe("Both are about “Mummy ke discharge bill”");
+    });
+
+    it("gives no reason that isn't in the note, because it once called a refund and a dentist \"customer service issues\"", async () => {
+      for (const relationType of ["depends_on", "follow_up_for", "same_vendor", "shares_entity"]) {
+        expect(await linkNote({ relationType, sharedWords: "customer service issues" })).toBe("Came from the same note");
+        expect(await linkNote({ relationType, sharedWords: null })).toBe("Came from the same note");
+      }
+    });
+
+    it("says that it's the same company only when it is", async () => {
+      expect(await linkNote({ relationType: "same_vendor", sharedWords: null }, ["Airtel", "AIRTEL"])).toBe("Same company");
+      expect(await linkNote({ relationType: "same_vendor", sharedWords: null }, ["Dr. Kulkarni", "Dr. Mehta"])).toBe("Came from the same note");
+    });
   });
 
   describe("on Saturday 26 December", () => {

@@ -149,3 +149,12 @@ Every significant product or technical decision is recorded here with rationale,
 - **Alternatives Considered:** More instructions about who did what. They fixed the Swiggy message and broke others: a passport message asked the landlord for money.
 - **Trade-Offs:** A mistake in the first message is carried into its rewrites, until the person corrects it.
 - **Reversible?** Yes. Leave out `currentMessage`, and messages are written from the note again.
+
+---
+
+## ADR-016: What KalNahi Says About a Person's Tasks Is Quoted or Counted
+- **Status:** Accepted
+- **Decision:** 105B has to quote the words in the note that name a deadline (`dueWords`), or the one thing two tasks are both about (`sharedWords`). The app checks that the words are really there. If they aren't, the task has no deadline, and the link only says "Came from the same note". "Same company" and "You have 2 tasks with Swiggy" are worked out in `src/domain/sameCompany.ts`: the whole name has to match, and samples never count as the person's own tasks.
+- **Why:** Asked for a reason, 105B always finds one. It linked a Swiggy refund and a dentist as "customer service issues" in five of five tries. With the quote, 18 of 18 unrelated pairs got no reason, and the related ones named "Mummy's discharge bill". The first word of a name used to be enough, so every "Dr." was one company.
+- **Trade-Offs:** "Apollo Clinic" and "Apollo Hospital" count as two companies, and so do two spellings of one name. KalNahi then says nothing, which is better than saying something false.
+- **Reversible?** Yes. Both checks are in one place each.

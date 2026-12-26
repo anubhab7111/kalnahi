@@ -1,3 +1,4 @@
+import { parseJson } from "@/lib/utils";
 import type { FirewallAction, FirewallRiskCategory } from "./firewall";
 import type { FeedbackSignalType, PolicyWeights, TaskCategory } from "./policyEngine";
 import { findSecret, type Secret } from "./redactor";
@@ -53,6 +54,12 @@ export const RELATION_LABELS: Record<string, string> = {
   same_vendor: "Same company",
   shares_entity: "Came from the same note",
 };
+
+/** Why two tasks are linked. */
+export function describeLink(link: { relationType: string; sharedEntityJson: string }): string {
+  const note = parseJson<{ contextNote?: unknown }>(link.sharedEntityJson, {}).contextNote;
+  return (typeof note === "string" && note.trim()) || (RELATION_LABELS[link.relationType] ?? "Came from the same note");
+}
 
 export type PreferenceKey = Exclude<keyof PolicyWeights, "preferredLanguage" | "sampleCount">;
 

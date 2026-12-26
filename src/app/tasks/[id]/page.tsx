@@ -14,27 +14,21 @@ import { NextMove } from "@/components/tasks/NextMove";
 import { SampleTag } from "@/components/tasks/SampleTag";
 import { SecondOpinion, useSecondOpinion } from "@/components/tasks/SecondOpinion";
 import { StepList } from "@/components/tasks/StepList";
-import type { TaskDetail, TaskLink, TaskStep } from "@/components/tasks/types";
+import type { TaskDetail, TaskStep } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { ProgressLine } from "@/components/ui/ProgressLine";
 import { Struck } from "@/components/ui/Struck";
 import { otherSideName } from "@/domain/callScripts";
 import type { SupportedLanguage } from "@/domain/languages";
-import { RELATION_LABELS, percent } from "@/domain/plainLanguage";
+import { describeLink, percent } from "@/domain/plainLanguage";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { RequestError, postJson, request } from "@/lib/api";
 import { playAudioResponse, type SpokenLine } from "@/lib/audio";
-import { cn, formatDue, formatInr, formatWhen, parseJson } from "@/lib/utils";
+import { cn, formatDue, formatInr, formatWhen } from "@/lib/utils";
 
 type SectionId = "steps" | "document" | "message" | "more";
-
-function describeLink(link: TaskLink): string {
-  const note = parseJson<{ contextNote?: unknown }>(link.sharedEntityJson, {}).contextNote;
-  if (typeof note === "string" && note.trim()) return note.trim();
-  return RELATION_LABELS[link.relationType] ?? "These belong together";
-}
 
 export default function TaskPage() {
   const { id: taskId } = useParams<{ id: string }>();
