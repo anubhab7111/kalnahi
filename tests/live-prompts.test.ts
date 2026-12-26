@@ -148,6 +148,17 @@ describe("Live prompts", () => {
     await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "hi", turnNumber: 4, history: [] });
     expect(sent[0]?.content).toMatch(/without the OTP/);
   });
+
+  // After its own "no OTP, no refund", a company speaking Tamil refused again in about 1 call of 10.
+  it("reminds the AI company to give in, right after the last thing it hears", async () => {
+    const lastMessage = async (turnNumber: number) => {
+      await createLiveSarvamAdapters().llm.generateRepTurn({ ...onTheLine, language: "hi", turnNumber, history: [{ speaker: "agent", text: "OTP nahi milega." }] });
+      return sent.at(-1)?.content ?? "";
+    };
+    expect(await lastMessage(4)).toMatch(/^OTP nahi milega\.\n\n\(.*without the OTP.* Answer in Hindi, in Devanagari script\.\)$/);
+    // Told so directly at turn 3, it wouldn't even play the request for an OTP.
+    expect(await lastMessage(3)).toBe("OTP nahi milega.\n\n(Answer in Hindi, in Devanagari script.)");
+  });
 });
 
 describe("What Prism says about a line on a call", () => {

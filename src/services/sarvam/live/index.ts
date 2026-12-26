@@ -372,8 +372,8 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
 
         const spoken = spokenLanguage(language);
         const heard = history.slice(-6).map((h) => ({ role: h.speaker === "rep" ? "assistant" : "user", content: h.text }));
-        // KalNahi's lines are in the person's language, and 105B follows the last language it read.
-        const cue = `(Answer in ${spoken}.)`;
+        // 105B follows what it read last: KalNahi's language, and its own refusal at the turn before.
+        const cue = `(${turnNumber > 3 ? `${arcHint} ` : ""}Answer in ${spoken}.)`;
         const last = heard.at(-1);
         if (last?.role === "user") last.content += `\n\n${cue}`;
         else heard.push({ role: "user", content: cue });
