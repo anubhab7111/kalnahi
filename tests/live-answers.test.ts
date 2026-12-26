@@ -158,6 +158,17 @@ describe("Plans from Sarvam 105B", () => {
     expect((await plan()).tasks[0]?.draft?.body).toBe("Please refund me.\n\nRegards,");
   });
 
+  it.each([
+    ["Please refund me.\n\nSincerely,\nYou", "Please refund me.\n\nSincerely,"],
+    ["Please refund me.\n\nSincerely, You", "Please refund me.\n\nSincerely"],
+    ["Please refund me.\n\nRegards,\nYour Name", "Please refund me.\n\nRegards,"],
+    ["Please refund me.\n\nThank you", "Please refund me.\n\nThank you"],
+  ])("never signs a message as \"You\", which is what KalNahi calls the person: %j", async (body, wanted) => {
+    const [first] = PLAN.tasks;
+    answers = [{ body: answer({ tasks: [{ ...first, draft: { channel: "email", subject: null, body } }] }) }];
+    expect((await plan()).tasks[0]?.draft?.body).toBe(wanted);
+  });
+
   it("writes that message from the person's own words, not from a recap that speaks to them", async () => {
     const [first] = PLAN.tasks;
     answers = [{ body: answer({ tasks: [{ ...first, memorySummary: "Your refund is late.", draft: null }] }) }, { body: answer({ subject: null, body: "ok" }) }];

@@ -51,7 +51,8 @@ const link = z.object({
 
 /** A message is sent as it is, so one with a blank such as [Your Name] or [accept / reject] is no use. */
 const complete = (s: string | null) => !/\[[^\]]+\]/.test(s ?? "");
-const unsigned = (s: string) => s.replace(/\s*\n\s*\[[^\]\n]+\]\s*$/, "");
+/** KalNahi doesn't know the person's name. "You" is what it calls them, so 105B signs with that now and then. */
+const unsigned = (s: string) => s.replace(/\s*\n\s*\[[^\]\n]+\]\s*$/, "").replace(/(?:\s*\n\s*|,[ \t]+)(?:you|your name)[.,]?\s*$/i, "");
 const message = z.object({ subject: optionalText.refine(complete).catch(null), body: text.transform(unsigned).refine(complete) });
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
