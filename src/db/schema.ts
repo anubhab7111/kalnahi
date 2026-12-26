@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, real, sqliteTable, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, integer, primaryKey, real, sqliteTable, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
@@ -219,4 +219,16 @@ export const feedbackEvents = sqliteTable(
     index("idx_feedback_events_session").on(t.sessionId, t.createdAt),
     check("chk_signal_value", sql`${t.signalValue} >= -1.0 AND ${t.signalValue} <= 1.0`),
   ]
+);
+
+/** How much of today's share the whole site has used. It belongs to nobody, so erasing a session leaves it alone. */
+export const dailyUsage = sqliteTable(
+  "daily_usage",
+  {
+    day: text("day").notNull(),
+    kind: text("kind").notNull(),
+    used: integer("used").notNull().default(0),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind] })]
 );

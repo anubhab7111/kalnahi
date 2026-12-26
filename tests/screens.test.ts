@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { IntakeComposer } from "@/components/intake/IntakeComposer";
 import { DocumentPanel } from "@/components/tasks/DocumentPanel";
 import { SecondOpinion } from "@/components/tasks/SecondOpinion";
 import type { TaskDocument } from "@/components/tasks/types";
@@ -36,5 +37,23 @@ describe("How sure KalNahi is", () => {
     const html = renderToStaticMarkup(createElement(SecondOpinion, { state, subject: "bill", heading: "h3" }));
     expect(html).toContain("gemma4 (Token Factory)");
     expect(html).not.toMatch(/\d+% sure/);
+  });
+});
+
+describe("The note box", () => {
+  const box = (paused: string | null) =>
+    renderToStaticMarkup(createElement(IntakeComposer, { language: "en", onLanguageChange: () => undefined, mockMode: false, paused, onCreated: async () => undefined }));
+  const startButton = (html: string) => html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
+
+  it("says that new notes are paused before anybody types one", () => {
+    const html = box("KalNahi has read all the new notes it can for today. Try again tomorrow.");
+    expect(html).toContain("Try again tomorrow.");
+    expect(startButton(html)).toMatch(/ disabled=""/);
+  });
+
+  it("is open for notes otherwise", () => {
+    const html = box(null);
+    expect(html).not.toContain("tomorrow");
+    expect(startButton(html)).not.toMatch(/ disabled=""/);
   });
 });

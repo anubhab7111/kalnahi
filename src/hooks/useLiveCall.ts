@@ -54,6 +54,7 @@ interface StartResponse {
   openingTurn: TurnRecord;
   audio: SpokenLine | null;
   uiPolicy: ComputedUiPolicy;
+  mockMode: boolean;
 }
 
 interface TurnResponse {
@@ -61,6 +62,7 @@ interface TurnResponse {
   agentTurn: TurnRecord | null;
   audio: SpokenLine | null;
   firewall: Verdict;
+  mockMode: boolean;
 }
 
 interface ResolveResponse {
@@ -114,6 +116,8 @@ export function useLiveCall(taskId: string) {
   /** This browser has no voice for the language, so the call is text only. */
   const [voiceless, setVoiceless] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** This call follows the script. On a live site that can happen in the middle of it, when the credits run out. */
+  const [scripted, setScripted] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const started = useRef(false);
 
@@ -147,6 +151,7 @@ export function useLiveCall(taskId: string) {
         setLanguage(call.language);
         setRepLanguage(pickedRepLanguage.current ?? call.language);
         setPolicy(call.uiPolicy);
+        setScripted(call.mockMode);
         setTurns([{ ...call.openingTurn, audio: line ?? undefined }]);
         setStartedAt(Date.now());
         if (line) void speak(call.openingTurn.id, line);
@@ -208,6 +213,7 @@ export function useLiveCall(taskId: string) {
       };
       setTurns((prev) => [...prev, turn.repTurn, ...(reply ? [reply] : [])]);
       setVerdict(turn.firewall);
+      setScripted(turn.mockMode);
       setPending(turn.firewall.action !== "ALLOW" && turn.firewall.eventId ? turn.firewall : null);
       if (reply && line) void speak(reply.id, line);
       return true;
@@ -283,6 +289,7 @@ export function useLiveCall(taskId: string) {
     voiceless,
     error,
     setError,
+    scripted,
     startedAt,
     connected: callId !== null,
     start,

@@ -63,7 +63,10 @@ export interface Draft {
 }
 
 export interface Workspace {
+  /** Everything is scripted: the demo, or a live site that can't use its credits. */
   mockMode: boolean;
+  /** Why KalNahi can't take new notes right now, or null. */
+  paused: string | null;
   weights: PolicyWeights;
   uiPolicy: ComputedUiPolicy;
   tasks: Task[];

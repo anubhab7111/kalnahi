@@ -8,7 +8,7 @@ import { buildRefusal, otherSideName } from "@/domain/callScripts";
 import { evaluateFirewallVerdict } from "@/domain/firewall";
 import { computeUiPolicy, type SupportedLanguage, type TaskCategory } from "@/domain/policyEngine";
 import { LanguageCodeSchema } from "@/domain/languages";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { relayLine } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
@@ -47,7 +47,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       .where(eq(callTurns.callSessionId, callId))
       .orderBy(asc(callTurns.turnIndex));
 
-    const sarvam = getSarvamAdapters();
+    const sarvam = await sarvamFor("calls");
     const lang = call.language as SupportedLanguage;
     const weights = await getPolicyWeights(sessionId, task.category as TaskCategory);
     const policy = computeUiPolicy(weights, task.stakesScore);

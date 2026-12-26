@@ -8,7 +8,7 @@ import { buildRefusal } from "@/domain/callScripts";
 import type { FirewallRiskCategory } from "@/domain/firewall";
 import { LanguageCodeSchema } from "@/domain/languages";
 import { computeUiPolicy, type SupportedLanguage, type TaskCategory } from "@/domain/policyEngine";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { fixedLineForBoth } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
@@ -79,7 +79,7 @@ export async function POST(
     let translatedText: string | null = null;
 
     if (decision === "BLOCK_AND_DEFLECT") {
-      const sarvam = getSarvamAdapters();
+      const sarvam = await sarvamFor("calls", { take: false });
       const refusal = await fixedLineForBoth(sarvam.translate, { language: lang, repLanguage }, (spoken) =>
         buildRefusal({
           language: spoken,

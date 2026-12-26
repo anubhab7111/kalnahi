@@ -1,8 +1,9 @@
 import { ZodError, type z } from "zod";
+import { PAUSED, noteCreditsGone } from "@/lib/dailyLimit";
 import { AppError } from "@/lib/errors";
 import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { clamp01 } from "@/lib/utils";
+import { clamp01, indiaDay } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
 import { withNumbersFrom } from "@/domain/copiedNumbers";
 import type { PrismScores } from "@/domain/firewall";
@@ -57,13 +58,11 @@ async function sarvamFetch<T>(
       signal: controller.signal,
     });
 
+    // 402: the credits are gone. 403: the key is refused. Nothing live works after either, so the whole site takes a rest.
     if (res.status === 402 || res.status === 403) {
-      throw new AppError(
-        "SARVAM_CREDITS_EXHAUSTED",
-        "Sarvam API credits appear exhausted or unauthorized. Switch MOCK_MODE=true or top up credits on dashboard.sarvam.ai.",
-        402,
-        false
-      );
+      logger.error("sarvam_account_unusable", { path, status: res.status });
+      await noteCreditsGone();
+      throw new AppError("SARVAM_CREDITS_EXHAUSTED", PAUSED, 402);
     }
     if (res.status === 429) {
       throw new AppError("RATE_LIMITED", "Sarvam API rate limit reached. Please retry in a few seconds.", 429, true);
@@ -169,9 +168,8 @@ function spokenLanguage(language: SupportedLanguage): string {
 /** Without this the model thinks it is 2024, and gives every task a deadline that passed long ago. */
 function todayInIndia(): string {
   const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
-  const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
   const now = new Date();
-  return `Today is ${day.format(now)} in India (${iso.format(now)}).`;
+  return `Today is ${day.format(now)} in India (${indiaDay(now)}).`;
 }
 
 function mapBcp47ToSupported(code: string | undefined, fallback: SupportedLanguage): SupportedLanguage {

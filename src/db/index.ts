@@ -184,6 +184,13 @@ const BOOTSTRAP_STATEMENTS = [
     created_at TEXT NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_events_session ON feedback_events(session_id, created_at);`,
+  `CREATE TABLE IF NOT EXISTS daily_usage (
+    day TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (day, kind)
+  );`,
 ];
 
 export async function ensureSchema(): Promise<void> {

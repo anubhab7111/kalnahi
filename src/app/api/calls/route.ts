@@ -7,7 +7,7 @@ import { buildGreeting } from "@/domain/callScripts";
 import { LanguageCodeSchema } from "@/domain/languages";
 import { getPolicyWeights } from "@/db/repositories";
 import { computeUiPolicy, type TaskCategory } from "@/domain/policyEngine";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { fixedLineForBoth } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
       endedAt: null,
     });
 
-    const sarvam = getSarvamAdapters();
+    const sarvam = await sarvamFor("calls");
     const repLanguage = body.repLanguage ?? language;
     const greeting = await fixedLineForBoth(
       sarvam.translate,
@@ -101,6 +101,7 @@ export async function POST(req: Request) {
         openingTurn: { ...openingTurn, translatedText: greeting.translatedText, repLanguage },
         audio: { ...synth, fallbackText: greeting.spoken },
         uiPolicy: policy,
+        mockMode: sarvam.isMock,
       },
       { status: 201 }
     );

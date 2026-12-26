@@ -4,7 +4,7 @@ import { getDb, ensureSchema } from "@/db";
 import { documents, drafts, memoryCards, taskLinks, taskSteps, tasks } from "@/db/schema";
 import { LanguageCodeSchema } from "@/domain/languages";
 import { getPolicyWeights, recordFeedbackAndAdapt } from "@/db/repositories";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { documentLine } from "@/services/sarvam/ownWords";
 import type { ParsedDocumentResult } from "@/services/sarvam/types";
 import type { SupportedLanguage } from "@/domain/policyEngine";
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
       throw new AppError("INVALID_INPUT", "Please type a task, record a voice note, or upload a bill/notice.", 400);
     }
 
-    const sarvam = getSarvamAdapters();
+    const sarvam = await sarvamFor("notes");
     const weights = await getPolicyWeights(sessionId, "global");
     const ts = nowIso();
 

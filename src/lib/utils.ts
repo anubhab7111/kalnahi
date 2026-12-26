@@ -14,6 +14,11 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** The calendar day in India, such as "2026-12-27", wherever the server runs. */
+export function indiaDay(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
+}
+
 /** Stored JSON can come from a model, so a bad value becomes the fallback instead of a crash. */
 export function parseJson<T>(json: string | null | undefined, fallback: T): T {
   if (!json) return fallback;

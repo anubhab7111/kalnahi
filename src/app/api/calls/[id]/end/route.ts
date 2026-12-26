@@ -4,7 +4,7 @@ import { getDb, ensureSchema } from "@/db";
 import { callSessions, callTurns, memoryCards, taskSteps, tasks } from "@/db/schema";
 import { recordFeedbackAndAdapt } from "@/db/repositories";
 import { buildPracticeNote, otherSideName } from "@/domain/callScripts";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { fixedLine } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
@@ -34,7 +34,7 @@ export async function POST(_req: Request, context: { params: Promise<{ id: strin
       .where(eq(callTurns.callSessionId, callId))
       .orderBy(asc(callTurns.turnIndex));
 
-    const sarvam = getSarvamAdapters();
+    const sarvam = await sarvamFor("calls", { take: false });
     const language = call.language as SupportedLanguage;
     // With nothing to sum up, 105B makes up a whole conversation.
     const answered = turns.some((t) => t.speaker === "rep");

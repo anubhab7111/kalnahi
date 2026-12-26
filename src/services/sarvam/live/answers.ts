@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sameCompany } from "@/domain/sameCompany";
+import { indiaDay } from "@/lib/utils";
 import type { DraftGenerationResult, ParsedDocumentResult, TaskDecompositionResult } from "../types";
 
 /**
@@ -107,7 +108,7 @@ function lastDayInTime(
   { dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.output<typeof task>, "dueWords" | "dueBefore" | "dueWeekday" | "dueDate">,
   printed?: string | null
 ) {
-  const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()));
+  const today = new Date(indiaDay());
   const weekday = WEEKDAYS.indexOf(dueWeekday?.toLowerCase() ?? "");
   let named = new Date(dueDate?.length === 7 ? `${dueDate}-01` : (dueDate ?? NaN));
   // In December it took "before February" for the February that had passed.

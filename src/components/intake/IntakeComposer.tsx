@@ -38,10 +38,12 @@ interface IntakeComposerProps {
   language: SupportedLanguage;
   onLanguageChange: (language: SupportedLanguage) => void;
   mockMode: boolean;
+  /** Why KalNahi can't take a new note right now, or null when it can. */
+  paused: string | null;
   onCreated: (result: IntakeResult) => Promise<void>;
 }
 
-export function IntakeComposer({ language, onLanguageChange, mockMode, onCreated }: IntakeComposerProps) {
+export function IntakeComposer({ language, onLanguageChange, mockMode, paused, onCreated }: IntakeComposerProps) {
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [clip, setClip] = useState<VoiceClip | null>(null);
@@ -119,6 +121,11 @@ export function IntakeComposer({ language, onLanguageChange, mockMode, onCreated
           </label>
           <LanguageSelect value={language} onChange={onLanguageChange} label="Your language" className="shrink-0 max-sm:hidden" />
         </div>
+        {paused && (
+          <p id="paused" role="status" className="mt-3 rounded-md bg-wash px-4 py-3">
+            {paused}
+          </p>
+        )}
         <textarea
           id="intake"
           ref={textRef}
@@ -206,7 +213,12 @@ export function IntakeComposer({ language, onLanguageChange, mockMode, onCreated
               Add a bill
             </button>
             <LanguageSelect value={language} onChange={onLanguageChange} label="Your language" className="sm:hidden" />
-            <button type="submit" className={button("primary", "md", "ml-auto px-6 max-sm:flex-1")}>
+            <button
+              type="submit"
+              disabled={paused !== null}
+              aria-describedby={paused ? "paused" : undefined}
+              className={button("primary", "md", "ml-auto px-6 max-sm:flex-1")}
+            >
               Start today
             </button>
           </div>
