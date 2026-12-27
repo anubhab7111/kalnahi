@@ -326,7 +326,7 @@ describe("The buttons", () => {
 
 describe("Leaving", () => {
   it("closes the line, and nothing that comes later counts", async () => {
-    let answer = (_: Response) => undefined as void;
+    let answer: (res: Response) => void = () => undefined;
     means = () => new Promise((resolve) => (answer = resolve));
     await press();
     await says("हो गया।");
