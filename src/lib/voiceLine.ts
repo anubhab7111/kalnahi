@@ -38,9 +38,10 @@ interface FromServer {
 export function openLine({ address, hello }: LiveLine, sound: LineSound, on: LineEvents): VoiceLine {
   const socket = new WebSocket(address);
   let closed = false;
-  /** When the person last said something, and when the agent's voice last came or could be heard. */
-  let asked = 0;
-  let answered = 0;
+  /** How much has come of the agent's answer to the person's last words. Its text comes before its voice. */
+  let answer: "nothing" | "words" | "voice" = "nothing";
+  /** When the agent's voice last came, or could be heard. */
+  let lastVoice = 0;
   let goodbye: ReturnType<typeof setInterval> | undefined;
   let talks = false;
   let quietAgain: ReturnType<typeof setTimeout> | undefined;
@@ -90,7 +91,8 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
         break;
       case "server.media.audio_chunk":
         if (!message.audio_base64) break;
-        answered = Date.now();
+        lastVoice = Date.now();
+        if (answer === "words") answer = "voice";
         sound.play(fromBase64(message.audio_base64));
         listenAlong();
         break;
@@ -102,9 +104,10 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
         const text = message.content?.trim();
         if (!text) break;
         if (message.role === "user") {
-          asked = Date.now();
+          answer = "nothing";
           on.heard(text);
         } else {
+          answer = "words";
           on.said(text);
         }
         break;
@@ -123,8 +126,8 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
       if (!after) return close();
       const latest = Date.now() + GOODBYE_WITHIN_MS;
       goodbye ??= setInterval(() => {
-        if (sound.left() > 0) answered = Date.now();
-        const finished = answered >= asked && Date.now() - answered > FINISHED_MS;
+        if (sound.left() > 0) lastVoice = Date.now();
+        const finished = answer === "voice" && Date.now() - lastVoice > FINISHED_MS;
         if (finished || Date.now() > latest) close();
       }, 100);
     },

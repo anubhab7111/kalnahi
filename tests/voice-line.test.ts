@@ -120,14 +120,32 @@ describe("The end of a live line", () => {
     await wait(3);
     VoiceServer.line.hears("हो गया।");
     line.hangUp("goodbye");
-    // The answer takes a moment. What was said before it isn't the goodbye.
+    // The answer takes a moment, and its voice comes later than its words.
     await wait(1.2);
+    VoiceServer.line.tell({ type: "server.event.transcription", role: "bot", content: "बहुत बढ़िया! नमस्ते।" });
+    await wait(1);
     expect(closed()).toEqual(STILL_OPEN);
-    VoiceServer.line.says("बहुत बढ़िया! नमस्ते।", 9);
+    VoiceServer.line.voice(9);
     // A headset plays everything a moment later than the browser thinks.
     await wait(9.5);
     expect(closed()).toEqual(STILL_OPEN);
     await wait(0.5);
+    expect(closed()).toEqual(CLOSED);
+  });
+
+  // People answer into KalNahi's last words, and Sarvam may not call that an interruption.
+  it("doesn't take the rest of an older sentence for the goodbye", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.says("भेज कर मुझे बताइए।", 2);
+    await wait(1);
+    VoiceServer.line.tell({ type: "server.event.transcription", role: "user", content: "हो गया।" });
+    VoiceServer.line.voice(0.5);
+    line.hangUp("goodbye");
+    await wait(3);
+    expect(closed()).toEqual(STILL_OPEN);
+    VoiceServer.line.says("नमस्ते।", 1);
+    await wait(2);
     expect(closed()).toEqual(CLOSED);
   });
 
