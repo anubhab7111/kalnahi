@@ -190,7 +190,7 @@ flowchart LR
 | **Cross-Session Data Leak (IDOR)** | Every DB query scopes by `session_id` read from an **HttpOnly, SameSite=Lax, HMAC-signed cookie** (never trusting client-sent `session_id` in body!) |
 | **Prompt Injection (Malicious PDF / Rep Script)** | Untrusted document text & rep utterances placed inside delimited prompt roles; `Sarvam Prism` runs as an **independent System-1 firewall** outside the dialogue generator |
 | **Sensitive Data Leakage (OTP / Aadhaar / PAN)** | Regex pre-screen + `Prism` semantic gate block outbound sensitive data; apps that show the caller the screen, such as AnyDesk, stop the call (ADR-019); raw uploaded files **never persisted** in V1; PII redactor masks digits in logs |
-| **A Voice That Is Recorded Elsewhere** | Sarvam records the line of "Do it with me". The app says so before the microphone opens, never offers it for paying, and tells the agent only the step, the company and the amount (ADR-024) |
+| **A Voice That Is Recorded Elsewhere** | Sarvam records the line of "Do it with me". The app says so before the microphone opens, doesn't offer it for a bill that only has to be paid, and tells the agent only the step, the company and the amount (ADR-024) |
 | **False Contact Details** | Addresses and phone numbers only come from a list that was checked by hand. A page from a web search counts only if its site carries the company's name, and it's shown as unchecked (ADR-022) |
 | **Malicious File Uploads** | Magic-byte / MIME allowlist (`pdf`, `png`, `jpg`, `webp`), 4 MB hard limit, zero execution/serving of uploaded binaries |
 | **SQL Injection / XSS** | Parameterized Drizzle ORM queries only; React JSX escaping; zero `dangerouslySetInnerHTML` |
