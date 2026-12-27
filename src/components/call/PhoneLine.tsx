@@ -1,3 +1,4 @@
+import { Wave } from "@/components/ui/Wave";
 import type { CallPhase } from "@/hooks/useLiveCall";
 import { cn } from "@/lib/utils";
 
@@ -21,12 +22,6 @@ const STAGES: ReadonlyArray<{ phase: CallPhase; label: string }> = [
   { phase: "thinking", label: "Thinking" },
   { phase: "speaking", label: "Speaking" },
 ];
-
-// Fixed heights, so server and browser draw the same wave.
-const BARS = Array.from({ length: 88 }, (_, i) => ({
-  peak: 0.25 + 0.75 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.61)),
-  at: -((i * 137) % 900),
-}));
 
 function announce(phase: CallPhase, held: PhoneLineProps["held"]): string {
   if (held === "stop") return "The line is cut until you decide";
@@ -76,15 +71,7 @@ export function PhoneLine({
                     : undefined
                 }
               />
-              <span className="absolute inset-0 flex items-center justify-between">
-                {BARS.map((bar, i) => (
-                  <span
-                    key={i}
-                    className={cn("voice-bar h-full w-1 bg-current", held === "ask" && "hidden", i % 3 !== 0 && "max-sm:hidden")}
-                    style={{ "--peak": bar.peak, "--at": `${bar.at}ms` } as React.CSSProperties}
-                  />
-                ))}
-              </span>
+              <Wave className={held === "ask" ? "hidden" : undefined} />
             </>
           )}
         </div>

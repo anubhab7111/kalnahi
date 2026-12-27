@@ -22,9 +22,9 @@ export function AdaptationDiffToast({ diff, onDismiss }: AdaptationDiffToastProp
   }, [diff, onDismiss]);
 
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
+    <div role="status" aria-live="polite">
       {diff && (
-        <div className="on-plate rise pointer-events-auto bg-plate text-plate-ink">
+        <div className="on-plate rise pointer-events-auto border-b border-plate-2 bg-plate text-plate-ink">
           <div className="mx-auto flex max-w-6xl items-start gap-x-10 gap-y-3 px-4 py-4 max-lg:flex-wrap sm:px-6 lg:items-center">
             <p className="pr-10 lg:max-w-[26rem] lg:pr-0">
               <strong className="font-semibold">KalNahi just changed how it works with you.</strong>{" "}

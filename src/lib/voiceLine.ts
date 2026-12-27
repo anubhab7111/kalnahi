@@ -7,6 +7,8 @@ export interface LineEvents {
   heard(text: string): void;
   /** What the agent said. Its first words aren't among them: they are ours, and we know them. */
   said(text: string): void;
+  /** The agent's voice can be heard now, or it's quiet again. */
+  talking(now: boolean): void;
   /** Once, when the line is closed, whoever closed it. */
   over(): void;
 }
@@ -19,8 +21,8 @@ export interface VoiceLine {
 /** Every started minute is paid, so the line closes a little before the third one is over. */
 const LONGEST_MS = 170_000;
 const CONNECTS_WITHIN_MS = 10_000;
-const GOODBYE_WITHIN_MS = 9_000;
-/** A silence this long after the agent's voice means that it has finished. */
+const GOODBYE_WITHIN_MS = 15_000;
+/** A silence this long means that the agent has finished. A headset also plays everything a moment later than we know. */
 const FINISHED_MS = 800;
 
 interface FromServer {
@@ -36,10 +38,12 @@ interface FromServer {
 export function openLine({ address, hello }: LiveLine, sound: LineSound, on: LineEvents): VoiceLine {
   const socket = new WebSocket(address);
   let closed = false;
-  /** When the person last said something, and when the agent's voice last came. */
+  /** When the person last said something, and when the agent's voice last came or could be heard. */
   let asked = 0;
   let answered = 0;
   let goodbye: ReturnType<typeof setInterval> | undefined;
+  let talks = false;
+  let quietAgain: ReturnType<typeof setTimeout> | undefined;
 
   const send = (message: object) => {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ origin: "client", timestamp: Date.now() / 1000, ...message }));
@@ -50,10 +54,18 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
     clearTimeout(nobodyThere);
     clearTimeout(timeUp);
     clearInterval(goodbye);
+    clearTimeout(quietAgain);
     send({ type: "client.action.interaction_end" });
     socket.close();
     sound.close();
     on.over();
+  }
+  /** After every change to what will be heard. */
+  function listenAlong() {
+    clearTimeout(quietAgain);
+    const left = sound.left();
+    if (left > 0) quietAgain = setTimeout(listenAlong, left);
+    if (talks !== left > 0) on.talking((talks = !talks));
   }
   const nobodyThere = setTimeout(close, CONNECTS_WITHIN_MS);
   const timeUp = setTimeout(close, LONGEST_MS);
@@ -80,9 +92,11 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
         if (!message.audio_base64) break;
         answered = Date.now();
         sound.play(fromBase64(message.audio_base64));
+        listenAlong();
         break;
       case "server.event.user_interrupt":
         sound.hush();
+        listenAlong();
         break;
       case "server.event.transcription": {
         const text = message.content?.trim();
@@ -99,7 +113,7 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
         send({ type: "client.system.pong", event_id: message.event_id });
         break;
       case "server.action.interaction_end":
-        setTimeout(close, sound.left());
+        setTimeout(close, sound.left() + FINISHED_MS);
         break;
     }
   };
@@ -109,7 +123,8 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
       if (!after) return close();
       const latest = Date.now() + GOODBYE_WITHIN_MS;
       goodbye ??= setInterval(() => {
-        const finished = answered >= asked && Date.now() - answered > FINISHED_MS && sound.left() === 0;
+        if (sound.left() > 0) answered = Date.now();
+        const finished = answered >= asked && Date.now() - answered > FINISHED_MS;
         if (finished || Date.now() > latest) close();
       }, 100);
     },

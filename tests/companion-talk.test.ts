@@ -22,7 +22,9 @@ let means: (said: string) => Response | Promise<Response>;
 let microphone: () => Promise<QuietSound>;
 let sound: QuietSound;
 let saves: () => Promise<void>;
+/** The recordings that were played, and what happens when the last one is over. */
 let aloud: string[];
+let recordingEnds: () => void;
 
 const meaning = (value: string) => Response.json({ meaning: value });
 const page = {
@@ -62,9 +64,11 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", VoiceServer);
   vi.stubGlobal("window", {});
   vi.stubGlobal("Audio", class {
+    onended = () => {};
     constructor(readonly src: string) {}
     async play() {
       aloud.push(this.src);
+      recordingEnds = () => this.onended();
     }
     pause() {}
   });
@@ -92,7 +96,7 @@ describe("Pressing “Do it with me”", () => {
     expect(events).toEqual(["microphone", "ask for a line"]);
     expect(requests[0]).toEqual({ url: "/api/tasks/t1/companion", body: { stepId: "s1", live: true } });
     expect(VoiceServer.line.address).toBe("wss://sarvam.test/line");
-    expect(state).toEqual({ line: "live", said: "Kya main use kholun?", heard: null, note: null, opened: false, hesitates: false, outcome: null });
+    expect(state).toEqual({ line: "live", said: "Kya main use kholun?", heard: null, talking: false, note: null, opened: false, waits: false, outcome: null });
     // The agent says the first words itself.
     expect(aloud).toEqual([]);
   });
@@ -142,6 +146,17 @@ describe("What somebody says on the line", () => {
     expect(lineIsOpen()).toBe(true);
   });
 
+  it("shows when KalNahi is talking", async () => {
+    await press();
+    VoiceServer.line.says("भेज दिया क्या?", 2);
+    expect(state.talking).toBe(true);
+    await wait(2.1);
+    expect(state.talking).toBe(false);
+    VoiceServer.line.says("भेज दिया क्या?", 2);
+    VoiceServer.line.drop();
+    expect(state.talking).toBe(false);
+  });
+
   // "Haan" to "shall I open it?" and "haan" to "did you send it?" aren't the same answer.
   it("is judged with what KalNahi said just before", async () => {
     await press();
@@ -171,6 +186,8 @@ describe("What somebody says on the line", () => {
     await says("हो गया।");
     expect(events.slice(2)).toEqual(["open", "cross out"]);
     expect(state.outcome).toBe("done");
+    // What they say after that is between them and KalNahi.
+    expect(judged()).toHaveLength(2);
     expect(lineIsOpen()).toBe(true);
     VoiceServer.line.says("बहुत बढ़िया! नमस्ते।", 2);
     await wait(4);
@@ -184,11 +201,11 @@ describe("What somebody says on the line", () => {
     await press();
     await says("कल करते हैं।");
     expect(events).toEqual(["microphone", "ask for a line"]);
-    expect(state).toMatchObject({ hesitates: true, opened: false, outcome: null });
-    // KalNahi offers something smaller, and they agree to that.
+    // KalNahi offers something smaller now, so the button for tomorrow doesn't stand out yet.
+    expect(state).toMatchObject({ waits: false, opened: false, outcome: null });
     await says("अच्छा, खोल दो।");
     expect(events.at(-1)).toBe("open");
-    expect(state).toMatchObject({ hesitates: false, opened: true });
+    expect(state.opened).toBe(true);
   });
 
   it("hangs up after a second no, and leaves the rest to the button", async () => {
@@ -203,7 +220,9 @@ describe("What somebody says on the line", () => {
     await wait(4);
     expect(lineIsOpen()).toBe(false);
     expect(events).not.toContain("put off");
-    expect(state).toMatchObject({ line: "buttons", hesitates: true, outcome: null });
+    expect(state).toMatchObject({ line: "buttons", waits: true, outcome: null });
+    companion.open();
+    expect(state).toMatchObject({ waits: false, opened: true });
   });
 
   it("loses its long numbers before it is shown or sent anywhere", async () => {
@@ -222,9 +241,10 @@ describe("What somebody says on the line", () => {
     };
     await press();
     await says("कल।");
+    await says("कल।");
     await says("नहीं, अभी खोलो।");
-    await wait(3);
-    expect(state).toMatchObject({ hesitates: false, opened: true });
+    await wait(5);
+    expect(state).toMatchObject({ waits: false, opened: true });
   });
 });
 
@@ -252,11 +272,16 @@ describe("The buttons", () => {
   it("get an answer in KalNahi's voice when there is no line", async () => {
     begins = async () => Response.json(WITH_BUTTONS);
     await press({ demo: true });
+    expect(state.talking).toBe(true);
+    recordingEnds();
+    expect(state.talking).toBe(false);
     companion.open();
     await wait(1);
-    expect(state).toMatchObject({ opened: true, said: "(opened)" });
+    expect(state).toMatchObject({ opened: true, said: "(opened)", talking: true });
+    // It is still talking when they press the next one.
     await companion.done();
     await wait(1);
+    expect(state.talking).toBe(true);
     expect(aloud).toEqual(["/voice/greeting", "/voice/opened", "/voice/done"]);
     expect(state).toMatchObject({ outcome: "done", said: "(done)" });
   });
@@ -281,6 +306,14 @@ describe("The buttons", () => {
     expect(events.at(-1)).toBe("take back");
     expect(state).toMatchObject({ line: "buttons", outcome: null, note: null });
     expect(lineIsOpen()).toBe(false);
+  });
+
+  it("only say that it was taken back once it is", async () => {
+    await press();
+    await companion.done();
+    saves = () => Promise.reject(new Error("That step wasn't saved. Try again."));
+    await companion.undo();
+    expect(state).toMatchObject({ outcome: "done", note: "That step wasn't saved. Try again." });
   });
 
   it("don't say that it's done when it wasn't saved", async () => {

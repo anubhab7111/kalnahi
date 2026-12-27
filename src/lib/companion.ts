@@ -23,12 +23,14 @@ export interface CompanionState {
   /** The last words of KalNahi and of the person, without long numbers. */
   said: string | null;
   heard: string | null;
+  /** KalNahi's voice can be heard right now. */
+  talking: boolean;
   /** Why nobody is listening, or what went wrong. */
   note: string | null;
   /** The message or the paper is open on the screen. */
   opened: boolean;
-  /** They would rather do it another day. It is only put off when they press the button. */
-  hesitates: boolean;
+  /** They said twice that they would rather wait. It is only put off when they press the button. */
+  waits: boolean;
   outcome: "done" | "later" | null;
 }
 
@@ -71,7 +73,7 @@ const problem = (err: unknown) => (err instanceof Error ? err.message : "That di
  * screen happens here: an answer goes to Prism, and only a clear "I've done it" crosses the step out (ADR-024).
  */
 export function createCompanion({ taskId, stepId, demo, page, onChange, openSound = openRealSound }: Options): Companion {
-  let state: CompanionState = { line: "opening", said: null, heard: null, note: null, opened: false, hesitates: false, outcome: null };
+  let state: CompanionState = { line: "opening", said: null, heard: null, talking: false, note: null, opened: false, waits: false, outcome: null };
   let line: VoiceLine | null = null;
   let replies: CompanionStart["replies"] = null;
   let stopped = false;
@@ -86,10 +88,16 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
     onChange(state);
   }
   const ask = <T>(path: string, body: object) => postJson<T>(`/api/tasks/${taskId}/companion${path}`, { stepId, ...body });
-  function reply(which: "opened" | "done" | "later") {
-    if (!replies) return;
-    update({ said: replies[which].fallbackText });
-    void playAudioResponse(replies[which]);
+  /** Without a line, KalNahi's words are read by the same voice as everywhere else in the app. */
+  function speak(words: SpokenLine) {
+    let ended = false;
+    update({ said: words.fallbackText });
+    void playAudioResponse(words, () => {
+      ended = true;
+      update({ talking: false });
+    }).then((result) => {
+      if (result === "playing" && !ended) update({ talking: true });
+    });
   }
 
   async function start() {
@@ -104,12 +112,12 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
       if (stopped) return;
       ({ replies } = begin);
       if (begin.line && sound) {
-        line = openLine(begin.line, sound, { heard: hear, said: (text) => update({ said: hideNumbers(text) }), over });
+        line = openLine(begin.line, sound, { heard: hear, said: (text) => update({ said: hideNumbers(text) }), talking: (talking) => update({ talking }), over });
         takeTheFloor(() => line?.hangUp());
         update({ line: "live", said: begin.greeting.fallbackText });
       } else {
-        update({ line: "buttons", said: begin.greeting.fallbackText, note: begin.note ?? NO_MICROPHONE });
-        void playAudioResponse(begin.greeting);
+        update({ line: "buttons", note: begin.note ?? NO_MICROPHONE });
+        speak(begin.greeting);
       }
     } catch (err) {
       sound?.close();
@@ -119,7 +127,7 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
 
   function over() {
     line = null;
-    update({ line: "buttons", ...(state.outcome ? {} : { note: CLOSED }) });
+    update({ line: "buttons", talking: false, ...(state.outcome ? {} : { note: CLOSED }) });
   }
 
   function hear(words: string) {
@@ -131,25 +139,27 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
       const { meaning } = await ask<{ meaning: Meaning }>("/heard", { said, asked }).catch(() => ({ meaning: "go_on" as const }));
       if (stopped || state.outcome) return;
       if (meaning === "done") return finish("goodbye");
-      update({ hesitates: meaning === "later" });
       if (meaning === "go_on") return open();
       // The first time, KalNahi offers something smaller. The second time it says goodbye.
-      if (++noes > 1) line?.hangUp("goodbye");
+      if (++noes < 2) return;
+      update({ waits: true });
+      line?.hangUp("goodbye");
     });
   }
 
   function open() {
+    update({ waits: false });
     if (stopped || state.opened) return;
     update({ opened: true });
     page.open();
-    reply("opened");
+    if (replies) speak(replies.opened);
   }
 
   async function finish(after?: "goodbye") {
     update({ outcome: "done", note: null });
     line?.hangUp(after);
     playSoundCue("resolved", false);
-    reply("done");
+    if (replies) speak(replies.done);
     await page.setDone(true).catch((err: unknown) => update({ outcome: null, note: problem(err) }));
   }
 
@@ -160,18 +170,18 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
     done: () => finish(),
     async undo() {
       line?.hangUp();
-      update({ outcome: null });
-      await page.setDone(false).catch((err: unknown) => update({ note: problem(err) }));
+      const note = await page.setDone(false).then(() => null, problem);
+      update(note ? { note } : { outcome: null });
     },
     async later() {
       update({ outcome: "later", note: null });
       line?.hangUp();
-      reply("later");
+      if (replies) speak(replies.later);
       await page.postpone().catch((err: unknown) => update({ outcome: null, note: problem(err) }));
     },
     stop() {
       stopped = true;
-      line?.hangUp();
+      // This hangs up too, because the line counts as the voice that is speaking.
       stopAudio();
     },
   };

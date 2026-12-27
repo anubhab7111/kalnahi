@@ -10,11 +10,13 @@ let line: VoiceLine;
 let heard: string[];
 let said: string[];
 let over: number;
+let talking: boolean[];
 
 function open() {
   line = openLine({ address: "wss://sarvam.test/line?user_identifier=kalnahi-1", hello: HELLO }, sound, {
     heard: (text) => heard.push(text),
     said: (text) => said.push(text),
+    talking: (now) => talking.push(now),
     over: () => over++,
   });
 }
@@ -31,6 +33,7 @@ beforeEach(() => {
   heard = [];
   said = [];
   over = 0;
+  talking = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -75,6 +78,19 @@ describe("A live line", () => {
     expect(sound.left()).toBe(0);
   });
 
+  it("knows when the agent can be heard, and when it's quiet again", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.says("अपनी screen पर देखिए।", 2);
+    await wait(1.9);
+    expect(talking).toEqual([true]);
+    await wait(0.2);
+    expect(talking).toEqual([true, false]);
+    VoiceServer.line.says("पढ़ कर बताइए।", 3);
+    VoiceServer.line.tell({ type: "server.event.user_interrupt" });
+    expect(talking).toEqual([true, false, true, false]);
+  });
+
   it("answers when the server asks whether it is still there", async () => {
     open();
     await wait(1);
@@ -107,10 +123,11 @@ describe("The end of a live line", () => {
     // The answer takes a moment. What was said before it isn't the goodbye.
     await wait(1.2);
     expect(closed()).toEqual(STILL_OPEN);
-    VoiceServer.line.says("बहुत बढ़िया! नमस्ते।", 3);
-    await wait(2.9);
+    VoiceServer.line.says("बहुत बढ़िया! नमस्ते।", 9);
+    // A headset plays everything a moment later than the browser thinks.
+    await wait(9.5);
     expect(closed()).toEqual(STILL_OPEN);
-    await wait(1);
+    await wait(0.5);
     expect(closed()).toEqual(CLOSED);
   });
 
@@ -119,7 +136,7 @@ describe("The end of a live line", () => {
     await wait(1);
     VoiceServer.line.hears("हो गया।");
     line.hangUp("goodbye");
-    await wait(10);
+    await wait(16);
     expect(closed()).toEqual(CLOSED);
   });
 
@@ -144,8 +161,9 @@ describe("The end of a live line", () => {
     await wait(1);
     VoiceServer.line.says("नमस्ते।", 1);
     VoiceServer.line.tell({ type: "server.action.interaction_end" });
+    await wait(1.5);
     expect(closed()).toEqual(STILL_OPEN);
-    await wait(1.1);
+    await wait(0.5);
     expect(closed()).toEqual(CLOSED);
   });
 
