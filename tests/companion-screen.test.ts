@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { AppHeader } from "@/components/AppHeader";
 import { CompanionBar } from "@/components/tasks/DoItWithMe";
 import { NextMove } from "@/components/tasks/NextMove";
 import type { TaskStep } from "@/components/tasks/types";
@@ -96,9 +97,28 @@ describe("While KalNahi is with them", () => {
     expect(buttons(bar({ outcome: "done", line: "buttons" }))).toEqual(["Close", "Undo"]);
   });
 
+  it("tells people who can't see the bar what has changed", () => {
+    expect(text(bar())).toContain("On the line. You can talk to KalNahi.");
+    expect(text(bar({ outcome: "done" }))).toContain("Done: Send the message to Swiggy");
+    expect(text(bar({ outcome: "done" }))).not.toContain("You can talk to KalNahi.");
+  });
+
   // The wave is only for a voice that can be heard. While they read, the line lies still.
   it("waves while KalNahi talks", () => {
     expect(bar({ talking: true })).toContain('data-live="true"');
     expect(bar()).toContain('data-live="false"');
+  });
+});
+
+describe("Erasing everything", () => {
+  const dialog = (mockMode: boolean | null) => text(renderToStaticMarkup(createElement(AppHeader, { mockMode })).match(/<dialog.*<\/dialog>/s)![0]);
+
+  it("doesn't pretend to reach Sarvam's recordings", () => {
+    expect(dialog(false)).toContain("If you used “Do it with me”, Sarvam still has its own recording. KalNahi can't erase that.");
+  });
+
+  it("doesn't mention recordings in the demo, which has none", () => {
+    expect(dialog(true)).not.toMatch(/recording/);
+    expect(dialog(null)).not.toMatch(/recording/);
   });
 });

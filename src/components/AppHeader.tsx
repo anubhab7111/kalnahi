@@ -59,7 +59,7 @@ export function AppHeader({ mockMode, onSessionPurged, slim = false }: AppHeader
   }
 
   return (
-    <header className="[--mark:2.25rem] sm:[--mark:3.1rem]">
+    <header className="[--mark:1.75rem] min-[360px]:[--mark:2.25rem] sm:[--mark:3.1rem]">
       {/* As thick as the logo's own top line, so the two become one. */}
       <div className="h-[calc(var(--mark)*0.1926)] bg-ink" aria-hidden="true" />
       <div className={cn(
@@ -118,6 +118,11 @@ export function AppHeader({ mockMode, onSessionPurged, slim = false }: AppHeader
           This deletes your tasks, messages, call records and everything KalNahi has learned about you. You can&apos;t
           undo it. You&apos;ll start again with the three sample tasks.
         </p>
+        {mockMode === false && (
+          <p className="mt-3">
+            If you used “Do it with me”, Sarvam still has its own recording. KalNahi can&apos;t erase that.
+          </p>
+        )}
         {error && (
           <Notice tone="stop" className="mt-4">
             {error}
