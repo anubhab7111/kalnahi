@@ -23,7 +23,7 @@ flowchart TD
     API --> Core["Core Domain (Policy Engine · Prism Firewall · PII Redactor · Task Graph)"]
     Core --> DB[("Drizzle ORM + SQLite / Turso Cloud LibSQL")]
     Core --> Factory["Single MOCK_MODE Adapter Factory"]
-    Factory -->|"live"| S["10 Sarvam AI Products: 105B · Prism · Dictate · Saaras · Bulbul · Mayura · Document AI · Token Factory · Cowork · Voice Cloning"]
+    Factory -->|"live"| S["10 Sarvam AI Products: 105B · Prism · Dictate · Saaras · Bulbul · Mayura · Document AI · Token Factory · Cowork · Content Studio"]
     Factory -->|"mock"| M["Deterministic Local Fixtures (₹0 offline testing)"]
 ```
 
@@ -42,7 +42,7 @@ flowchart TD
 | **Document AI** | `POST /doc-ai/v1/job/parse` (+ `/status`, `/results`) | In-memory OCR of bills, hospital discharge PDFs & notices (zero raw files persisted!) |
 | **Token Factory** | `POST /v2/chat/completions` (`gemma4` / `glm5.3-flash`) | Independent **2nd-Opinion Bill Auditor** that cross-verifies `Sarvam 105B`'s red flags for missed fees & TPA/GST traps |
 | **Cowork** (Managed Agents API) | `POST /v1/conversations`, `POST /v1/responses` (web search, structured output) | An agent that **finds the company's own page to write to** when it isn't on KalNahi's checked list. It learns the company's name and "complaint" or "booking", and nothing else |
-| **Voice Cloning** (from Content Studio) | `POST /voices/clone` | Your landlord speaks Kannada and you don't: read a few lines aloud, and your message becomes **a voice note in their language and your voice**. The lines you read are the permission, and no voice is saved |
+| **Content Studio** (instant voice cloning) | `POST /voices/clone` | Your landlord speaks Kannada and you don't: read a few lines aloud, and your message becomes **a voice note in their language and your voice**. The lines you read are the permission. KalNahi saves neither the recording nor the voice |
 
 ---
 
@@ -64,7 +64,7 @@ flowchart TD
 - **A Second Opinion on Any Bill:** One press asks a different model, through `Token Factory`, to check the same facts on its own.
 - **It Knows Who Should Get It:** Above the message it says how the company takes complaints: by email, by phone, in its app or on its page, with the source and the day it was checked. If it's an address, `Open in email` fills it in. If it's a number, the main button calls it. For a company that isn't on the list, a `Cowork` agent finds the company's own page. An address never comes from a model or a web search, because people send their order number there.
 - **And What to Do If They Don't Answer:** How long the rules give the company, the official place to go after that (such as the consumer helpline 1915 or the RBI Ombudsman), and a button that puts the day in your calendar.
-- **In Their Language, in Your Voice:** `Say it in your voice` turns a message into a short voice note for WhatsApp, in any of the 12 languages. You read first what it says, in both languages. It begins by saying that AI made it. It may ask for what you're owed, but never for other money, a code or a click on a link, because that's what scams with copied voices do.
+- **In Their Language, in Your Voice:** `Say it in your voice` turns a message into a short voice note for WhatsApp, in the language that the other side speaks. You read first what it says, in both languages. It begins by saying that AI made it. It may ask for what you're owed. KalNahi refuses notes that ask for other money, a code or a click on a link, because scams with copied voices do that.
 - **1-Tap Real Dispatch:** `Open in WhatsApp` (`wa.me/`) and `Open in email` (`mailto:`).
 - **Company Memory:** When two of your tasks are with the same company, KalNahi says so, with the total amount and what it flagged in that company's papers. The app counts this itself, and samples don't count.
 - **Security by Design:** HttpOnly HMAC-signed anonymous cookies (zero login wall), server-only API keys, magic-byte upload checks, **zero raw PDF/audio persistence**, regex PII redaction + deterministic safety floor backing `Prism`, 1-click session purge (`DELETE /api/session`), and a daily share of the Sarvam credits, so that one busy day can't take the app offline.

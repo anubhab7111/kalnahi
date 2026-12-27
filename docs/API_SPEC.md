@@ -106,7 +106,7 @@ Turns a message into words that can be said aloud, and checks them. Nothing is r
 
 ### `POST /api/voice-notes/[id]`
 Says that note in the person's own voice. Form fields: `recording`, in which the person reads the permission (WAV, 16 bits, 24,000 a second, one channel, 28 seconds at most), and `language`, the one that they read it in.
-- **Response `200`:** `audio/mpeg`. It isn't stored anywhere.
+- **Response `200`:** `audio/mpeg`. KalNahi doesn't store it.
 - **Response `404`:** the note isn't from this session, or it was erased.
 - **Response `422`:** the lines weren't heard from the beginning on, or the copied voice said something else twice. The page then asks for a new recording. After `429` and `502` it keeps the old one.
 
