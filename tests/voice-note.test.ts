@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from "@/domain/languages";
 import { OPENING, PERMISSION, cantBeSaid, gavePermission, inParts, mayBeSaid, namesEveryAmount, numbersAreFrom, partToSay, sameNote, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { MAY_BE_SAID, NEVER_SAID } from "./fixtures/noteLines";
-import { AMOUNTS_HEARD, IN_HINDI_LETTERS, NOTES_HEARD, OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
+import { AI_HEARD, AMOUNTS_HEARD, IN_HINDI_LETTERS, NOTES_HEARD, OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
 
 /** A copied voice is what scammers want most. So who agreed to it, and what it may say, are the two things that have to be right. */
 
@@ -246,7 +246,7 @@ describe("The parts that a note is said in", () => {
 });
 
 describe("Listening to the note before anybody else does", () => {
-  const heardFirst = (language: SupportedLanguage) => OPENING_HEARD[language] ?? OPENING[language];
+  const heardFirst = (language: SupportedLanguage) => OPENING_HEARD[language]?.[0] ?? OPENING[language];
   const withAmounts = Object.entries(AMOUNTS_HEARD).map(([language, { said, heard }]) => ({ language: language as SupportedLanguage, said, heard: `${heardFirst(language as SupportedLanguage)} ${heard}` }));
 
   it.each(withAmounts)("knows the note again in $language", ({ language, said, heard }) => {
@@ -254,7 +254,7 @@ describe("Listening to the note before anybody else does", () => {
   });
 
   it.each(NOTES_HEARD)("tells a whole note that came out right from one that didn't: $heard", ({ language, note, heard, right }) => {
-    expect(saysTheNote(heard, note, language)).toBe(right);
+    expect(saysTheNote(`${heardFirst(language)} ${heard}`, note, language)).toBe(right);
   });
 
   it("knows it again when only one of 105B and Saaras sets the dots under the letters", () => {
@@ -331,6 +331,25 @@ describe("Listening to the note before anybody else does", () => {
       expect(saysTheNote(`${note} ${heardFirst(language)}`, note, language)).toBe(false);
       expect(saysTheNote(`${heardFirst(language)} ${note}`, note, language)).toBe(true);
     }
+  });
+
+  const firstLines = Object.entries(OPENING_HEARD).flatMap(([language, lines]) => lines.map((line) => [language as SupportedLanguage, line] as const));
+  const aNote = (language: SupportedLanguage) => MAY_BE_SAID.find(([l]) => l === language)![1];
+  it.each(firstLines)("knows the first line again, in %s: %s", (language, line) => {
+    expect(saysTheNote(`${line} ${aNote(language)}`, aNote(language), language)).toBe(true);
+  });
+
+  // Until 28 December 2026 the line said "app AI" in Tamil and Bengali. The voice drew the two together, and nobody could hear the AI.
+  it.each(firstLines)("notices when nobody can hear in it that it's made by AI, in %s: %s", (language, line) => {
+    const slurred = AI_HEARD.reduce((text, ai) => text.replace(ai, ""), line);
+    expect(slurred).not.toBe(line);
+    expect(saysTheNote(`${slurred} ${aNote(language)}`, aNote(language), language)).toBe(false);
+  });
+  it.each<[SupportedLanguage, string]>([
+    ["ta", "இது என் குரல் கல்நஹி ஆப்ப மூலம் உருவாக்கியது."],
+    ["bn", "এটা আমার গলা কাল নেহি অ্যাপে দিয়ে বানিয়েছি।"],
+  ])("doesn't take the two lines that came out like that, in %s", (language, line) => {
+    expect(saysTheNote(`${line} ${aNote(language)}`, aNote(language), language)).toBe(false);
   });
 
   it.each(SUPPORTED_LANGUAGE_CODES)("notices in %s when it breaks off half-way, or says something else", (language) => {

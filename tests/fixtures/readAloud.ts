@@ -16,20 +16,22 @@ export const PERMISSION_HEARD: Record<SupportedLanguage, string> = {
   hinglish: "Kal nahi, app is kaam ke liye meri awaaz istemal kar sakta hai. Yeh voice note mera apna sandesh hai aur mujhe pata hai ki ismein kya kaha gaya hai. Kal nahi, meri awaaz save nahi karega.",
 };
 
-/** What it heard when a copied voice said the first words of a note. */
-export const OPENING_HEARD: Partial<Record<SupportedLanguage, string>> = {
-  mr: "हा माझा आवाज आहे जो कल नाही ॲपने एआय वापरून तयार केला आहे.",
-  en: "This is my voice made by AI in the Kalnahi app.",
-  hi: "ये मेरी आवाज़ है जो कल 'नहीं' ऐप ने एआई से बनाई है।",
-  ta: "இது என் குரல், கல் நஹி ஆப் ஏஐ மூலம் உருவாக்கியது.",
-  bn: "এটা আমার গলা কাল নেহি অ্যাপ এআই দিয়ে বানিয়েছে।",
-  te: "ఇది నా గొంతు కల్ నహీ యాప్ ఏఐతో తయారు చేసింది.",
-  gu: "આ મારો અવાજ છે જે કલા નહીં એપે એઆઈથી બનાવ્યો છે.",
-  ml: "ഇത് എന്റെ ശബ്ദമാണ്. കൽ നഹി, ആപ് എഐ ഉപയോഗിച്ച് ഉണ്ടാക്കിയതാണ്.",
-  kn: "ಇದು ನನ್ನ ಧ್ವನಿ. ಕಲ್ ನಹಿ ಆ್ಯಪ್ ಇದನ್ನು ಎಐ ಮೂಲಕ ಮಾಡಿದೆ.",
-  pa: "ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ ਜੋ ਕੱਲ੍ਹ ਨਹੀਂ ਐਪ ਨੇ ਏ ਆਈ ਨਾਲ ਬਣਾਈ ਹੈ।",
-  od: "ଏହା ମୋ ସ୍ୱର କଲ୍ ନାହିଁ ଆପ୍, ଏହାକୁ ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି କରିଛି।",
+/** What it heard when a real person's copied voice said the first words of a note, on 28 December 2026. The person had read the lines once in English and once in Hindi. */
+export const OPENING_HEARD: Partial<Record<SupportedLanguage, readonly string[]>> = {
+  en: ["This is my voice made by AI in the Kalnahi app."],
+  hi: ["यह मेरी आवाज़ है जो एआई से बनी है कल नई नाम के ऐप में।", "यह मेरी आवाज़ है जो ए आई से बनी है कल नई नाम के ऐप में।"],
+  mr: ["हा माझा आवाज आहे जो एआय वापरून तयार केला आहे कलनी नावाच्या ॲपमध्ये.", "हा माझा आवाज आहे जो एआय वापरून तयार केलाय कल नाही नावाच्या ॲपमध्ये."],
+  bn: ["এটা আমার গলা এআই দিয়ে বানানো কালনেহি নামের অ্যাপে।", "এটা আমার গলা, এআই দিয়ে বানানো কাল নেই নামের র‍্যাপে।"],
+  ta: ["இது என் குரல் ஏஐ மூலம் உருவாக்கப்பட்டது. கல் நஹி என்ற ஆப்பிள்.", "இது என் குரல், ஏஐ மூலம் உருவாக்கப்பட்டது, கல் நஹி என்ற ஆப்பில்."],
+  te: ["ఇది నా గొంతు ఏఐతో తయారు చేసింది, కల్ నహీ యానే ఆప్ లోగ్.", "ఇది నా గొంతు ఏఐతో తయారు చేసింది కల్ నహీ అనే యాప్ లో."],
+  gu: ["આ મારો અવાજ છે જે એઆઈથી બનાવ્યો છે, કલોની નામની એપમાં.", "આ મારો અવાજ છે જે એઆઈથી બનાવ્યો છે, કલોનઈ નામની એપમાં."],
+  kn: ["ಇದು ನನ್ನ ಧ್ವನಿ, ಎಐ ಮೂಲಕ ಮಾಡಿದ್ದು, ಕಲ್ ನಹಿ ಎಂಬ ಆ್ಯಪ್ನಲ್ಲಿ.", "ಇದು ನನ್ನ ಧ್ವನಿ ಎಐ ಮೂಲಕ ಮಾಡಿದ್ದು, ಕಲ್ ನಹಿ ಎಂಬ ಆಪ್‌ನಲ್ಲಿ."],
+  ml: ["ഇത് എന്റെ ശബ്ദമാണ്, എഐ ഉപയോഗിച്ചുണ്ടാക്കിയത്. കൽ നഹി എന്ന ആപ്പിൽ.", "ഇത് എന്റെ ശബ്ദമാണ്, എഐ ഉപയോഗിച്ചുണ്ടാക്കിയത് കൽ നഹി എന്ന ആപ്പിൽ."],
+  pa: ["ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ ਜੋ ਏ.ਆਈ. ਨਾਲ ਬਣਾਈ ਹੈ, ਕੱਲ੍ਹ ਨਹੀਂ ਨਾਂ ਦੀ ਐਪ ਵਿੱਚ।", "ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ ਜੋ ਏ ਆਈ ਨਾਲ ਬਣਾਈ ਹੈ ਕੱਲ੍ਹ ਨਹੀਂ ਨਾਂ ਦੀ ਐਪ ਵਿੱਚ।"],
+  od: ["ଏହା ମୋ ସ୍ୱର ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି ହୋଇଛି। କଲ୍ ନେହିଁ ନାମକା ପରେ।", "ଏହା ମୋ ସ୍ୱର ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି ହେଇଛି, କଲ୍ ନାହିଁ ନାମକ ଆପରେ।"],
 };
+/** The ways in which Saaras writes "AI" in them. */
+export const AI_HEARD = ["AI", "एआई", "ए आई", "एआय", "এআই", "ஏஐ", "ఏఐ", "એઆઈ", "ಎಐ", "എഐ", "ਏ.ਆਈ.", "ਏ ਆਈ", "ଏଆଇ"];
 
 /** The same for notes with two amounts each: what the copied voice was given, and what Saaras wrote down. */
 export const AMOUNTS_HEARD: Partial<Record<SupportedLanguage, { said: string; heard: string }>> = {
@@ -44,32 +46,32 @@ export const AMOUNTS_HEARD: Partial<Record<SupportedLanguage, { said: string; he
 };
 
 /**
- * Whole notes that went through the app, and what Saaras heard. The third one was said from Latin letters, so it came out as
+ * Whole notes that went through the app, and what Saaras heard after the first line. The third one was said from Latin letters, so it came out as
  * "abhi take nahi mile". In the last one, on 28 December 2026, the voice read 18,450 as eighteen, four hundred and fifty.
  */
 export const NOTES_HEARD: ReadonlyArray<{ language: SupportedLanguage; note: string; heard: string; right: boolean }> = [
   {
     language: "kn",
     note: "ನಮಸ್ತೆ ಗೌಡ ಜೀ, ಫ್ಲ್ಯಾಟ್ ಖಾಲಿ ಮಾಡಿ ಎರಡು ತಿಂಗಳು ಆಯ್ತು. ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರೂಪಾಯಿ ಡಿಪಾಸಿಟ್ ಈ ಶುಕ್ರವಾರದ ಒಳಗೆ ವಾಪಸ್ ಕೊಡಿ.",
-    heard: "ಇದು ನನ್ನ ಧ್ವನಿ, ಕಲ್ ನಹಿ ಆ್ಯಪ್ ಇದನ್ನು ಎಐ ಮೂಲಕ ಮಾಡಿದೆ. ನಮಸ್ತೆ ಗೌಡಾಜಿ, ಫ್ಲ್ಯಾಟ್ ಖಾಲಿ ಮಾಡಿ ಎರಡು ತಿಂಗಳು ಆಯಿತು. ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರೂಪಾಯಿ ಡಿಪಾಸಿಟ್ ಈ ಶುಕ್ರವಾರದ ಒಳಗೆ ವಾಪಸ್ ಕೊಡಿ.",
+    heard: "ನಮಸ್ತೆ ಗೌಡಾಜಿ, ಫ್ಲ್ಯಾಟ್ ಖಾಲಿ ಮಾಡಿ ಎರಡು ತಿಂಗಳು ಆಯಿತು. ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರೂಪಾಯಿ ಡಿಪಾಸಿಟ್ ಈ ಶುಕ್ರವಾರದ ಒಳಗೆ ವಾಪಸ್ ಕೊಡಿ.",
     right: true,
   },
   {
     language: "hi",
     note: "हाय रोहन, डिनर के 1,480 रुपीस अभी तक नहीं मिले. प्लीज संडे तक भेज़ दो.",
-    heard: "ये मेरी आवाज़ है जो कल नहीं, ऐप ने एआई से बनाई है। हाय रोहन, डिनर के 1480 ₹ अभी तक नहीं मिले। प्लीज़ संडे तक भेज दो।",
+    heard: "हाय रोहन, डिनर के 1480 ₹ अभी तक नहीं मिले। प्लीज़ संडे तक भेज दो।",
     right: true,
   },
   {
     language: "hi",
     note: "हाय रोहन, ट्रिप के 3,250 रुपीज़ और डिनर के 1,480 रुपीज़ अभी तक नहीं मिले हैं. प्लीज़ संडे तक भेज दो.",
-    heard: "ये मेरी आवाज़ है जो कल नहीं ऐप ने एआई से बनाई है। हाय रोहन, ट्रिप की ₹3250 और डिनर की ₹1480 अभी टेक नाहीं माइल है। आर्डन, प्लीज़ संडे टेक भेज दो।",
+    heard: "हाय रोहन, ट्रिप की ₹3250 और डिनर की ₹1480 अभी टेक नाहीं माइल है। आर्डन, प्लीज़ संडे टेक भेज दो।",
     right: false,
   },
   {
     language: "hi",
     note: "नमस्ते अपोलो बिलिंग टीम, इनवॉइस 18,450 रुपये में कंज़्यूमेबल्स पैक बी 2,200 रुपये दो बार दिख रहा है। प्लीज़ रिवाइज्ड आइटमइज़्ड बिल चेक करके भेज दीजिए। इंश्योरेंस सबमिशन से पहले इसे भेज दीजिए।",
-    heard: "यह मेरी आवाज़ है, जो कल नई ऐप ने एआई से बनाई है। नमस्ते अपोलो बिलिंग टीम, इनवॉइस 18, ₹450 में कंज्यूमेबल्स पैक बी ₹2200, दो बार दिख रहा है। प्लीज़ रिवाइज़्ड आइटमाइज्ड बिल चेक करके भेज दीजिए। इंश्योरेंस सबमिशन से पहले इसे भेज दीजिए।",
+    heard: "नमस्ते अपोलो बिलिंग टीम, इनवॉइस 18, ₹450 में कंज्यूमेबल्स पैक बी ₹2200, दो बार दिख रहा है। प्लीज़ रिवाइज़्ड आइटमाइज्ड बिल चेक करके भेज दीजिए। इंश्योरेंस सबमिशन से पहले इसे भेज दीजिए।",
     right: false,
   },
 ];

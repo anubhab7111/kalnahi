@@ -42,21 +42,29 @@ export const PERMISSION: Record<SupportedLanguage, string> = {
   od: "ଏହି କାମ ପାଇଁ କଲ୍ ନହିଁ ଆପ୍ ମୋ ସ୍ୱର ବ୍ୟବହାର କରିପାରିବ। ଏହି ଭଏସ୍ ନୋଟ୍ ମୋର ନିଜର ବାର୍ତ୍ତା, ଏବଂ ଏଥିରେ କ'ଣ କୁହାଯାଇଛି ମୁଁ ଜାଣେ। କଲ୍ ନହିଁ ମୋ ସ୍ୱର ସେଭ୍ କରିବ ନାହିଁ।",
 };
 
-/** How every note begins, so that whoever gets it knows from the first second. Nobody can switch it off. */
-export const OPENING: Record<SupportedLanguage, string> = {
-  en: "This is my voice, made by AI in the KalNahi app.",
-  hinglish: "Yeh meri awaaz hai, jo KalNahi app ne AI se banayi hai.",
-  hi: "यह मेरी आवाज़ है, जो कल नहीं ऐप ने एआई से बनाई है।",
-  mr: "हा माझा आवाज आहे, जो कल नहीं अ‍ॅपने एआय वापरून तयार केला आहे.",
-  bn: "এটা আমার গলা, কাল নেহি অ্যাপ এআই দিয়ে বানিয়েছে।",
-  ta: "இது என் குரல், கல் நஹி ஆப் ஏஐ மூலம் உருவாக்கியது.",
-  te: "ఇది నా గొంతు, కల్ నహీ యాప్ ఏఐతో తయారు చేసింది.",
-  gu: "આ મારો અવાજ છે, જે કલ નહીં એપે એઆઈથી બનાવ્યો છે.",
-  kn: "ಇದು ನನ್ನ ಧ್ವನಿ, ಕಲ್ ನಹೀ ಆ್ಯಪ್ ಇದನ್ನು ಎಐ ಮೂಲಕ ಮಾಡಿದೆ.",
-  ml: "ഇത് എന്റെ ശബ്ദമാണ്, കൽ നഹി ആപ്പ് എഐ ഉപയോഗിച്ച് ഉണ്ടാക്കിയതാണ്.",
-  pa: "ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ, ਜੋ ਕਲ ਨਹੀਂ ਐਪ ਨੇ ਏਆਈ ਨਾਲ ਬਣਾਈ ਹੈ।",
-  od: "ଏହା ମୋ ସ୍ୱର, କଲ୍ ନହିଁ ଆପ୍ ଏହାକୁ ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି କରିଛି।",
+/**
+ * How every note begins, so that whoever gets it knows from the first second. Nobody can switch it off. The first part has
+ * to be heard, and it comes before the name, because "app AI" ran together in Tamil and Bengali until nobody could hear the
+ * AI. The name is called one, because in Hindi "कल नहीं ऐप ने" also sounds like "not yesterday".
+ */
+const FIRST_LINE: Record<SupportedLanguage, readonly [madeByAi: string, where: string]> = {
+  en: ["This is my voice, made by AI", "in the KalNahi app."],
+  hinglish: ["Yeh meri awaaz hai, jo AI se bani hai,", "KalNahi naam ke app mein."],
+  hi: ["यह मेरी आवाज़ है, जो एआई से बनी है,", "कल नहीं नाम के ऐप में।"],
+  mr: ["हा माझा आवाज आहे, जो एआय वापरून तयार केला आहे,", "कल नहीं नावाच्या अ‍ॅपमध्ये."],
+  bn: ["এটা আমার গলা, এআই দিয়ে বানানো,", "কাল নেহি নামের অ্যাপে।"],
+  ta: ["இது என் குரல், ஏஐ மூலம் உருவாக்கப்பட்டது,", "கல் நஹி என்ற ஆப்பில்."],
+  te: ["ఇది నా గొంతు, ఏఐతో తయారు చేసింది,", "కల్ నహీ అనే యాప్‌లో."],
+  gu: ["આ મારો અવાજ છે, જે એઆઈથી બનાવ્યો છે,", "કલ નહીં નામની એપમાં."],
+  kn: ["ಇದು ನನ್ನ ಧ್ವನಿ, ಎಐ ಮೂಲಕ ಮಾಡಿದ್ದು,", "ಕಲ್ ನಹೀ ಎಂಬ ಆ್ಯಪ್‌ನಲ್ಲಿ."],
+  ml: ["ഇത് എന്റെ ശബ്ദമാണ്, എഐ ഉപയോഗിച്ച് ഉണ്ടാക്കിയത്,", "കൽ നഹി എന്ന ആപ്പിൽ."],
+  pa: ["ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ, ਜੋ ਏਆਈ ਨਾਲ ਬਣਾਈ ਹੈ,", "ਕਲ ਨਹੀਂ ਨਾਂ ਦੀ ਐਪ ਵਿੱਚ।"],
+  od: ["ଏହା ମୋ ସ୍ୱର, ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି ହୋଇଛି,", "କଲ୍ ନହିଁ ନାମକ ଆପରେ।"],
 };
+export const OPENING = Object.fromEntries(Object.entries(FIRST_LINE).map(([language, parts]) => [language, parts.join(" ")])) as Record<SupportedLanguage, string>;
+
+/** "AI" the way Saaras writes it, such as "एआई", "ए आई" or "ਏ.ਆਈ.". */
+const AI = /(?<![\p{L}\p{M}])(?:a[.\s]*i(?![a-z])|ए[.\s]*आ[ईय]|এ[.\s]*আই|ஏ[.\s]*ஐ|ఏ[.\s]*ఐ|એ[.\s]*આઈ|[ಎಏ][.\s]*ಐ|[എഏ][.\s]*ഐ|ਏ[.\s]*ਆਈ|ଏ[.\s]*ଆଇ)/iu;
 
 /** The whole note, as people read it and as the voice says it. */
 export const wholeNote = (note: string, language: SupportedLanguage) => `${OPENING[language]} ${note}`;
@@ -205,7 +213,7 @@ function isThere(text: string, heard: string, enough: number): boolean {
   }
   return there / whole >= enough;
 }
-const beginsWith = (text: string, heard: string, enough: number) => isThere(text, heard.slice(0, text.length * 1.25), enough);
+const beginning = (text: string, heard: string) => heard.slice(0, text.length * 1.25);
 
 /**
  * How much of the lines has to be there. It was 0.91 or more when they were read out in full, 0.74 or more when every sixth
@@ -219,7 +227,8 @@ const ENOUGH_READ = 0.65;
  */
 export function gavePermission(heard: string, language: SupportedLanguage): boolean {
   const lines = PERMISSION[language];
-  return isThere(lines, heard, ENOUGH_READ) && beginsWith(lines.slice(0, lines.length / 2), heard, ENOUGH_READ);
+  const firstHalf = lines.slice(0, lines.length / 2);
+  return isThere(lines, heard, ENOUGH_READ) && isThere(firstHalf, beginning(firstHalf, heard), ENOUGH_READ);
 }
 
 /** How much of a note has to be there. It was 0.85 or more in all that came out right, and 0.71 when the voice read Hindi as English. */
@@ -227,8 +236,10 @@ const ENOUGH_SAID = 0.78;
 
 /** Whether the finished note says what it should, going by what Saaras heard: first that it's made by AI, then the note, and no other amount. */
 export function saysTheNote(heard: string, note: string, language: SupportedLanguage): boolean {
+  const [madeByAi] = FIRST_LINE[language];
+  const first = beginning(madeByAi, heard);
   const amounts = new Set(amountsIn(note));
-  return beginsWith(OPENING[language], heard, ENOUGH_SAID) && isThere(note, heard, ENOUGH_SAID) && amountsIn(heard, true).every((amount) => amounts.has(amount));
+  return AI.test(first) && isThere(madeByAi, first, ENOUGH_SAID) && isThere(note, heard, ENOUGH_SAID) && amountsIn(heard, true).every((amount) => amounts.has(amount));
 }
 
 /** Whether every amount was heard. In all tests Saaras wrote them as digits, 21 amounts in ten languages. */

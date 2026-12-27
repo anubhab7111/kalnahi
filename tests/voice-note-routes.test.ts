@@ -412,8 +412,8 @@ describe("A recording becomes the note", () => {
     it("and hears a long one in pieces", async () => {
       const id = await noteToSay();
       copies = (text) => (text === OPENING.kn ? sound("01234", 31) : sound("56789", 31));
-      const parts = [NOTE_KN.slice(0, 40), NOTE_KN.slice(40, 70), NOTE_KN.slice(70)];
-      hears = [PERMISSION.en, ...parts];
+      const words = NOTE_KN.split(" ");
+      hears = [PERMISSION.en, ...[words.slice(0, 5), words.slice(5, 10), words.slice(10)].map((part) => part.join(" "))];
       expect((await send(id)).status).toBe(200);
       const pieces = await Promise.all(requests("/speech-to-text").slice(1).map((a) => (field(a, "file") as Blob).text()));
       expect(pieces).toEqual(["0123", "4567", "89"]);
