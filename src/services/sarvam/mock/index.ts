@@ -1,5 +1,7 @@
 import type { PrismScores } from "@/domain/firewall";
 import { detectDeterministicRisks } from "@/domain/redactor";
+import { CANT_SEARCH } from "@/lib/dailyLimit";
+import { AppError } from "@/lib/errors";
 import type { SarvamAdapterSuite } from "../types";
 import { agentLine, repLine, scriptedTranslation, ticketFrom } from "./calls";
 import { decompose } from "./decompose";
@@ -189,6 +191,15 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
         await sleep(40);
         return scriptedTranslation(text, targetLanguage) ?? text;
       },
+    },
+
+    /** A script can't know a company's page, and a made-up one could be somebody else's. */
+    companySearch: {
+      start: async () => {
+        throw new AppError("NOT_IN_DEMO", CANT_SEARCH, 409);
+      },
+      answer: async () => null,
+      forget: async () => undefined,
     },
   };
 }

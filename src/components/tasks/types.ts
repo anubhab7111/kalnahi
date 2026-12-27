@@ -1,3 +1,4 @@
+import type { CompanySearch } from "@/domain/contacts";
 import type { ComputedUiPolicy, PolicyWeights, TaskCategory } from "@/domain/policyEngine";
 import type { SupportedLanguage } from "@/domain/languages";
 
@@ -40,6 +41,7 @@ export interface TaskStep {
   descriptionPlain: string;
   stepType: "review_doc" | "send_draft" | "make_call" | "confirm_outcome" | "reminder";
   isCompleted: number;
+  completedAt: string | null;
 }
 
 export interface TaskDocument {
@@ -87,6 +89,8 @@ export interface TaskDetail {
   calls: Array<{ id: string; status: "active" | "ended"; outcomeSummary: string | null; endedAt: string | null }>;
   links: Array<TaskLink & { relatedTask: Pick<Task, "id" | "title" | "category" | "status"> | null }>;
   vendorHistory: { count: number; redFlagCount: number } | null;
+  /** What a search found about where the message can go. Null when nobody has asked. */
+  companySearch: CompanySearch | null;
   weights: PolicyWeights;
   uiPolicy: ComputedUiPolicy;
   recentFeedback: Array<{ taskId: string | null; reason: string }>;

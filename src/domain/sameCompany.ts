@@ -7,7 +7,7 @@ interface CompanyTask {
 }
 
 /** The whole name counts, because "Dr. Kulkarni" and "Dr. Mehta" are two people. Capitals and full stops don't. */
-function companyKey(vendorName: string | null): string {
+export function companyKey(vendorName: string | null): string {
   return (otherSideName(vendorName) ?? "").normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(" ") ?? "";
 }
 
