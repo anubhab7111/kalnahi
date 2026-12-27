@@ -23,13 +23,13 @@ flowchart TD
     API --> Core["Core Domain (Policy Engine · Prism Firewall · PII Redactor · Task Graph)"]
     Core --> DB[("Drizzle ORM + SQLite / Turso Cloud LibSQL")]
     Core --> Factory["Single MOCK_MODE Adapter Factory"]
-    Factory -->|"live"| S["8 Sarvam AI Products: 105B · Prism · Dictate · Saaras · Bulbul · Mayura · Document AI · Token Factory"]
+    Factory -->|"live"| S["9 Sarvam AI Products: 105B · Prism · Dictate · Saaras · Bulbul · Mayura · Document AI · Token Factory · Cowork"]
     Factory -->|"mock"| M["Deterministic Local Fixtures (₹0 offline testing)"]
 ```
 
 ---
 
-## 8 Sarvam AI Products Integrated
+## 9 Sarvam AI Products Integrated
 
 | Sarvam Product | Endpoint & Model | Concrete Role in KalNahi |
 | :--- | :--- | :--- |
@@ -41,6 +41,7 @@ flowchart TD
 | **Mayura** | `POST /translate` (`mayura:v1`) | Puts KalNahi's fixed lines (the greeting, every refusal, the practice note) into the **9 languages** they aren't written in by hand, so a refusal means the same thing in all of them |
 | **Document AI** | `POST /doc-ai/v1/job/parse` (+ `/status`, `/results`) | In-memory OCR of bills, hospital discharge PDFs & notices (zero raw files persisted!) |
 | **Token Factory** | `POST /v2/chat/completions` (`gemma4` / `glm5.3-flash`) | Independent **2nd-Opinion Bill Auditor** that cross-verifies `Sarvam 105B`'s red flags for missed fees & TPA/GST traps |
+| **Cowork** (Managed Agents API) | `POST /v1/conversations`, `POST /v1/responses` (web search, structured output) | An agent that **finds the company's own page to write to** when it isn't on KalNahi's checked list. It learns the company's name and "complaint" or "booking", and nothing else |
 
 ---
 
@@ -60,6 +61,8 @@ flowchart TD
 - **Words First, Then the Voice:** KalNahi's words are on the screen after about a second, and `Bulbul` is heard a second later, because the sound plays while it is still being made. Playing a line again costs nothing.
 - **Two Languages on One Call:** Under each name on the phone line is the language that side speaks. Pick a different one for the other side, and `Sarvam 105B` interprets both ways, with the original and the translation together in the transcript. The app checks every amount and ticket number in a translation, and shows the original if one has changed.
 - **A Second Opinion on Any Bill:** One press asks a different model, through `Token Factory`, to check the same facts on its own.
+- **It Knows Who Should Get It:** Above the message is the company's own address, the page it's from and the day it was checked, and `Open in email` fills it in. For a company that isn't on the list, a `Cowork` agent finds the company's own page. An address never comes from a model or a web search, because people send their order number there.
+- **And What to Do If They Don't Answer:** How long the rules give the company, the official place to go after that (such as the consumer helpline 1915 or the RBI Ombudsman), and a button that puts the day in your calendar.
 - **1-Tap Real Dispatch:** `Open in WhatsApp` (`wa.me/`) and `Open in email` (`mailto:`).
 - **Company Memory:** When two of your tasks are with the same company, KalNahi says so, with the total amount and what it flagged in that company's papers. The app counts this itself, and samples don't count.
 - **Security by Design:** HttpOnly HMAC-signed anonymous cookies (zero login wall), server-only API keys, magic-byte upload checks, **zero raw PDF/audio persistence**, regex PII redaction + deterministic safety floor backing `Prism`, 1-click session purge (`DELETE /api/session`), and a daily share of the Sarvam credits, so that one busy day can't take the app offline.
@@ -76,7 +79,7 @@ cp .env.example .env.local
 ```
 
 - **Demo Mode (`MOCK_MODE=true`, default):** Works completely offline with zero API keys using local SQLite (`file:./data/kalnahi.db`).
-- **Live Sarvam Mode:** Set `MOCK_MODE=false` and `SARVAM_API_KEY=<your_indus_key>` in `.env.local` (never commit `.env.local`!). `DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS` and `_VOICES` set how much the whole site may use in one day. When that is used up, practice calls follow a script and say so.
+- **Live Sarvam Mode:** Set `MOCK_MODE=false` and `SARVAM_API_KEY=<your_indus_key>` in `.env.local` (never commit `.env.local`!). `DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES` and `_SEARCHES` set how much the whole site may use in one day. When that is used up, practice calls follow a script and say so.
 
 ```bash
 npm run dev

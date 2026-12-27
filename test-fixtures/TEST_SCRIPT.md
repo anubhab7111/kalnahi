@@ -57,7 +57,13 @@ All files in `test-fixtures/` are **clearly watermarked synthetic test fixtures*
 - [ ] Switch the language under **Swiggy** to **English** and press `Hear what Swiggy says` → their line and KalNahi's reply should each show both languages, and the reply should be spoken in English.
 - [ ] Open the Apollo bill → **`Get a second opinion`** → a verdict from `gemma4` or `glm5.3-flash` (`Token Factory`)
 
-### Pass 5 — Record Real Friction for **+10 pts Sarvam Feedback Form**
+### Pass 5 — Who Gets the Message (2 searches)
+- [ ] Open the Swiggy sample → above its message it says **`support@swiggy.in`**, the page it's from and the day it was checked. **`Open in email`** leaves the address out, because it's a sample.
+- [ ] Write a note of your own about **Swiggy** → now **`Open in email`** fills in the address. Press **`Yes, tick it off`** → under **If they don't answer** the day appears, and **`Put … in my calendar`** gives your calendar a reminder.
+- [ ] Write a note about **Tata Play** → press **`Find their page`** above the message → in 10 to 20 seconds a link to `tataplay.com`, marked as not checked (`Cowork`).
+- [ ] Write a note about a clinic that you make up → press it again → "found no page that is surely … own". It must not show another clinic.
+
+### Pass 6 — Record Real Friction for **+10 pts Sarvam Feedback Form**
 Write down *anything real* you hit:
 - Slowest endpoint / timeout (`Document AI` polling time?): ___________________
 - Hinglish / Hindi mis-transcription or voice tone quirk: ___________________

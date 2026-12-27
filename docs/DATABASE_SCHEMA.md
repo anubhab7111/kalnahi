@@ -166,6 +166,16 @@ erDiagram
         text updated_at
     }
 
+    COMPANY_SEARCHES {
+        text id PK
+        text status
+        text conversation_id nullable
+        text response_id nullable
+        text pages_json
+        text updated_at
+        text expires_at
+    }
+
     ADAPTATION_PROFILES {
         text id PK
         text session_id FK
@@ -207,7 +217,8 @@ erDiagram
 - **`FIREWALL_EVENTS.risk_category`**: `sensitive_data_request | device_control | financial_commitment | retention_stall | coercion_or_urgency | policy_mismatch | goal_alignment`
 - **`FIREWALL_EVENTS.action_taken`**: `ALLOW | ASK_USER | HARD_BLOCK`
 - **`FIREWALL_EVENTS.user_decision`**: `null | BLOCK_AND_DEFLECT | APPROVE_ONCE | TAKE_OVER`
-- **`DAILY_USAGE.kind`**: `notes | messages | calls | voices | out_of_credits`. The last one only remembers when Sarvam refused to go on.
+- **`DAILY_USAGE.kind`**: `notes | messages | calls | voices | searches | out_of_credits`. The last one only remembers when Sarvam refused to go on.
+- **`COMPANY_SEARCHES.status`**: `searching | found | nothing`
 - **`FEEDBACK_EVENTS.signal_type`**: `thumbs_up | thumbs_down | simpler_requested | repeat_audio | draft_edited | language_switched | safety_override | safety_confirmed | reminder_snoozed | call_resolved`
 
 Unique & check constraints:
@@ -236,5 +247,6 @@ Unique & check constraints:
 - **Migrations:** Generated & applied via `drizzle-kit` (`npm run db:generate` / `npm run db:migrate`). Seed script (`src/db/seed.ts`) is **idempotent** and provisions the 3 realistic sample scenarios per fresh guest session.
 - **Zero Raw Sensitive Files:** `DOCUMENTS` stores only sanitized metadata, structured extracted JSON, and redacted summaries — never raw PDFs, images, or voice audio blobs. `SPOKEN_LINES` keeps the text of what KalNahi said, and never the sound. Its `id` is made from the words, so a line that is heard ten times is stored once.
 - **`DAILY_USAGE` Belongs to Nobody:** It only counts how much of the day's share the whole site has used, so erasing a session leaves it alone.
+- **`COMPANY_SEARCHES` Belongs to Nobody Either:** It keeps the pages that a search found, so that one search serves all visitors. Its `id` is a hash of the company's name, and the name itself isn't stored, because it could be a private person's. A row counts for a week, or for a day if nothing was found (ADR-022).
 - **1-Click Session Purge:** `DELETE /api/session` cascades deletion across all 13 tables that hold anything of the person's, and clears the signed session cookie.
 - **Inactive Guest Retention (P2):** Scheduled cleanup purges anonymous `is_demo = 0` sessions inactive > 30 days.
