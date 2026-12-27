@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from "@/domain/languages";
-import { OPENING, PERMISSION, cantBeSaid, gavePermission, mayBeSaid, numbersAreFrom, partToSay, saysTheNote, wholeNote } from "@/domain/voiceNote";
+import { OPENING, PERMISSION, cantBeSaid, gavePermission, inParts, mayBeSaid, namesEveryAmount, numbersAreFrom, partToSay, sameNote, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { MAY_BE_SAID, NEVER_SAID } from "./fixtures/noteLines";
-import { AMOUNTS_HEARD, OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
+import { AMOUNTS_HEARD, IN_HINDI_LETTERS, NOTES_HEARD, OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
 
 /** A copied voice is what scammers want most. So who agreed to it, and what it may say, are the two things that have to be right. */
 
@@ -150,10 +150,16 @@ describe("The permission that people read aloud", () => {
     for (const said of [...other, OPENING[language], third, "", " "]) expect(gavePermission(said, language)).toBe(false);
   });
 
-  // The first seconds become the voice. If those are somebody else's, reading the text after them mustn't help.
-  it("isn't given if somebody else talks for as long before it", () => {
-    const before = MAY_BE_SAID.filter(([l]) => l === "en").map(([, text]) => text).slice(0, 3).join(" ");
-    expect(gavePermission(`${before} ${PERMISSION_HEARD.en}`, "en")).toBe(false);
+  // The first seconds become the voice. If those are somebody else's, reading the lines after them mustn't help.
+  it.each(SUPPORTED_LANGUAGE_CODES)("isn't given in %s if somebody else talks for five seconds before it", (language) => {
+    const others = MAY_BE_SAID.filter(([l]) => l === language).map(([, text]) => text).join(" ");
+    // About 13 letters a second.
+    for (const letters of [65, 130]) expect(gavePermission(`${others.slice(0, letters)} ${PERMISSION_HEARD[language]}`, language)).toBe(false);
+  });
+
+  it("is given after a short word, and whatever people say when they have finished", () => {
+    expect(gavePermission(`Okay. ${PERMISSION_HEARD.en}`, "en")).toBe(true);
+    expect(gavePermission(`${PERMISSION_HEARD.en} Is that enough? I think it's still recording, let me press the button.`, "en")).toBe(true);
   });
 
   it("isn't given in a language that wasn't on the screen", () => {
@@ -176,11 +182,59 @@ describe("The permission that people read aloud", () => {
 
 describe("How a note begins", () => {
   it.each(SUPPORTED_LANGUAGE_CODES)("says first that it is made by AI, in %s", (language) => {
-    const { shown, spoken } = wholeNote("Hello.", language);
-    expect(shown).toBe(`${OPENING[language]} Hello.`);
-    expect(spoken.endsWith(" Hello.")).toBe(true);
-    // The voice reads the name wrong from Latin letters. In English it doesn't.
-    if (language !== "en") expect(spoken.replace("Hello.", "")).not.toMatch(/\p{Script=Latin}/u);
+    expect(wholeNote("Hello.", language)).toBe(`${OPENING[language]} Hello.`);
+  });
+});
+
+// From Latin letters the voice read "tak" as the English "take", and "mile" as a mile.
+describe("Hinglish in Hindi letters, for the voice", () => {
+  it.each(IN_HINDI_LETTERS)("is still the same note: %s", (hinglish, hindi) => {
+    expect(sameNote(hinglish, hindi)).toBe(true);
+  });
+
+  it.each([
+    ["a word is missing", "नहीं ", ""],
+    ["a word has been added", "अभी ", "अभी तो "],
+    ["an amount is another", "1,480", "1,840"],
+    ["an amount is missing", "3,250", "कुछ"],
+    ["the amounts have changed places", "3,250 रुपीज़ और डिनर के 1,480", "1,480 रुपीज़ और डिनर के 3,250"],
+  ])("isn't when %s", (_, was, is) => {
+    const [hinglish, hindi] = IN_HINDI_LETTERS[0]!;
+    expect(hindi).toContain(was);
+    expect(sameNote(hinglish, hindi.replace(was, is))).toBe(false);
+  });
+
+  it("isn't when it is still in Latin letters", () => {
+    for (const [hinglish] of IN_HINDI_LETTERS) expect(sameNote(hinglish, hinglish)).toBe(false);
+  });
+});
+
+describe("The parts that a note is said in", () => {
+  const all = [...MAY_BE_SAID, ...NEVER_SAID].map(([language, note]) => ({ note, whole: wholeNote(note, language) }));
+
+  it("are whole sentences, none too short and none missing", () => {
+    for (const { note, whole } of all) {
+      const parts = inParts(whole);
+      expect(parts.join(" ")).toBe(whole.split(/\s+/).join(" "));
+      expect(Math.min(...parts.map((part) => part.length))).toBeGreaterThanOrEqual(Math.min(40, note.length));
+    }
+  });
+
+  it("begin with the line about AI on its own", () => {
+    for (const language of SUPPORTED_LANGUAGE_CODES) expect(inParts(wholeNote("Hello, please return my deposit of ₹45,000 by Friday.", language))).toHaveLength(2);
+  });
+
+  it("are few, also in a long note", () => {
+    const long = Array.from({ length: 14 }, (_, i) => `This is sentence number ${i + 1} of a note that is very long.`).join(" ");
+    expect(inParts(long).length).toBeGreaterThan(3);
+    expect(inParts(long).length).toBeLessThanOrEqual(7);
+  });
+
+  it("don't end after a title or in the middle of an amount", () => {
+    expect(inParts("Hello, I had an appointment with Dr. Rao today. Please give me back the Rs. 500 that I paid for it.")).toEqual([
+      "Hello, I had an appointment with Dr. Rao today.",
+      "Please give me back the Rs. 500 that I paid for it.",
+    ]);
   });
 });
 
@@ -192,6 +246,24 @@ describe("Listening to the note before anybody else does", () => {
     expect(saysTheNote(heard, said, language)).toBe(true);
   });
 
+  it.each(NOTES_HEARD)("tells a whole note that came out right from one that didn't: $heard", ({ language, note, heard, right }) => {
+    expect(saysTheNote(heard, note, language)).toBe(right);
+  });
+
+  it("knows it again when only one of 105B and Saaras sets the dots under the letters", () => {
+    const dots = "प्लीज़ फ़्लैट का डिपॉज़िट वापस कर दीजिए, रिफ़ंड ज़रूरी है।";
+    const noDots = dots.normalize("NFD").replaceAll("\u093c", "");
+    expect(saysTheNote(`${heardFirst("hi")} ${noDots}`, dots, "hi")).toBe(true);
+    expect(saysTheNote(`${heardFirst("hi")} ${dots}`, noDots, "hi")).toBe(true);
+  });
+
+  // Saaras writes "₹3250" for "3,250 रुपीज़".
+  it("knows it again with three amounts, however they are written", () => {
+    const note = "हाय रोहन, ट्रिप 3,250 रुपीज़, होटल 2,100 रुपीज़, डिनर 1,480 रुपीज़. प्लीज भेज़ दो.";
+    expect(saysTheNote(`${heardFirst("hi")} हाय रोहन, ट्रिप ₹3250, होटल ₹2100, डिनर ₹1480। प्लीज़ भेज दो।`, note, "hi")).toBe(true);
+    expect(saysTheNote(`${heardFirst("ta")} ₹3250, ₹2100, ₹1480 திருப்பித் தாருங்கள்.`, "3,250 ரூபாய், 2,100 ரூபாய், 1,480 ரூபாய் திருப்பித் தாருங்கள்.", "ta")).toBe(true);
+  });
+
   it("knows it again when a name is written another way", () => {
     const note = "ನಮಸ್ಕಾರ, ದಯವಿಟ್ಟು ನನ್ನ ₹45,000 ಠೇವಣಿಯನ್ನು ಈ ವಾರ ಹಿಂತಿರುಗಿಸಿ. ಈ ಸಂದೇಶವನ್ನು KalNahi ನನ್ನ ಧ್ವನಿಯಲ್ಲಿ ತಯಾರಿಸಿದೆ.";
     const heard = "ನಮಸ್ಕಾರ, ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರುಪೀಸ್ ಠೇವಣಿಯನ್ನು ಈ ವಾರ ಹಿಂತಿರುಗಿಸಿ. ಈ ಸಂದೇಶವನ್ನು ಕೇಳಲೈನ್ಹಿ ನನ್ನ ಧ್ವನಿಯಲ್ಲಿ ತಯಾರಿಸಿದೆ.";
@@ -199,10 +271,15 @@ describe("Listening to the note before anybody else does", () => {
   });
 
   // The person may not know the language, and couldn't tell ₹45,000 from ₹4,500 by ear.
-  it.each(withAmounts.filter(({ language }) => language !== "hinglish"))("notices a wrong amount in $language", ({ language, said, heard }) => {
+  it.each(withAmounts)("notices a wrong amount in $language", ({ language, said, heard }) => {
     const amount = said.match(/₹(\d[\d,]*\d)/)![1]!;
     expect(saysTheNote(heard, said.replace(amount, `${amount}0`), language)).toBe(false);
     expect(saysTheNote(heard, said.replace(amount, amount.replace(/,?\d$/, "")), language)).toBe(false);
+  });
+
+  it.each(withAmounts)("notices a missing amount in $language", ({ said, heard }) => {
+    expect(namesEveryAmount(heard, said)).toBe(true);
+    for (const [amount] of heard.matchAll(/\d[\d,]*\d/g)) expect(namesEveryAmount(heard.replace(amount, ""), said)).toBe(false);
   });
 
   it("goes by the amount, and not by how it is written", () => {

@@ -1,5 +1,5 @@
 import type { SupportedLanguage } from "@/domain/languages";
-import { VERBS_SHOW_THE_SPEAKER, cantBeSaid, numbersAreFrom } from "@/domain/voiceNote";
+import { VERBS_SHOW_THE_SPEAKER, cantBeSaid, inParts, numbersAreFrom, sameNote } from "@/domain/voiceNote";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { LANGUAGE_TO_BCP47, type SarvamAdapterSuite } from "../types";
@@ -45,6 +45,24 @@ async function ask(system: string, user: string, temperature: number): Promise<s
   return choice?.finish_reason === "length" ? "" : (choice?.message?.content ?? "").replace(/\s+/g, " ").trim();
 }
 
+/** Asks once more when the answer can't be used, and a little more freely, because the same question often gets the same answer. */
+async function askUntil(usable: (answer: string) => boolean, system: string, user: string, temperature: number): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answer = await ask(system, user, temperature + attempt * 0.2);
+    if (answer && usable(answer)) return answer;
+    logger.warn("voice_note_unusable", { attempt: attempt + 1, length: answer.length });
+  }
+  throw new AppError("SARVAM_UPSTREAM_ERROR", CANT_WRITE, 502, true);
+}
+
+/** Some Hindi words look like English ones in Latin letters. */
+const IN_HINDI_LETTERS = [
+  "Somebody in India reads this Hinglish text aloud. Write it in Devanagari script, every word the way it sounds.",
+  "English words too: Friday is फ्राइडे, and UPI is यूपीआई. Words like us, use, mile, me, the, to, do and beta are Hindi here: उस, उसे, मिले, में, थे, तो, दो and बेटा.",
+  "Change nothing else. Translate nothing, keep every word as one word in the same order, and keep the digits as they are.",
+  "Answer with the text only.",
+].join("\n");
+
 /** The message as a voice note (ADR-025). The wording of both questions to Prism comes from 98 scored notes. */
 export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
   async write({ message, language, speaker }) {
@@ -62,23 +80,26 @@ export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
         `You don't know whether the person is a man or a woman, so no verb may show it. Write ${neutral[0]}, never ${neutral[1]}. Only if the message shows it, the note does too.`,
       "Answer with the spoken words only.",
     ];
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const words = await ask(system.filter(Boolean).join("\n"), `THE MESSAGE:\n"""${message}"""\n\nWrite what the person says aloud, all of it in ${tongue}.`, 0.2);
-      if (words && words.length <= MOST_LETTERS && numbersAreFrom(words, message) && !cantBeSaid(words)) return words;
-      logger.warn("voice_note_unusable", { attempt, length: words.length });
-    }
-    throw new AppError("SARVAM_UPSTREAM_ERROR", CANT_WRITE, 502, true);
+    return askUntil(
+      (words) => words.length <= MOST_LETTERS && numbersAreFrom(words, message) && !cantBeSaid(words),
+      system.filter(Boolean).join("\n"),
+      `THE MESSAGE:\n"""${message}"""\n\nWrite what the person says aloud, all of it in ${tongue}.`,
+      0.2
+    );
   },
 
-  async translate({ words, language }) {
-    const meaning = await ask(
+  // Nobody should send a note without knowing what it says, so without an answer there is no note.
+  translate: ({ words, language }) =>
+    askUntil(
+      () => true,
       `Translate what a person says in a voice note into ${spokenLanguage(language)}. Keep who is meant, every request, amount, name and date. Write only the translation.`,
       words,
       0.1
-    );
-    // Nobody should send a note without knowing what it says.
-    if (!meaning) throw new AppError("SARVAM_UPSTREAM_ERROR", CANT_WRITE, 502, true);
-    return meaning;
+    ),
+
+  async spell({ words, language }) {
+    if (language !== "hinglish") return { words, language };
+    return { words: await askUntil((hindi) => sameNote(words, hindi) && !cantBeSaid(hindi), IN_HINDI_LETTERS, words, 0), language: "hi" };
   },
 
   judge: (words) =>
@@ -107,15 +128,20 @@ export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
   },
 
   async say({ words, language, voice }) {
-    const form = new FormData();
-    form.append("text", words);
-    form.append("language_code", LANGUAGE_TO_BCP47[language]);
-    form.append("output_audio_codec", "mp3");
-    form.append("ref_audio", new Blob([voice.bytes], { type: voice.mimeType }), "voice.wav");
-    try {
+    const part = async (text: string) => {
+      const form = new FormData();
+      form.append("text", text);
+      form.append("language_code", LANGUAGE_TO_BCP47[language]);
+      form.append("output_audio_codec", "mp3");
+      form.append("ref_audio", new Blob([voice.bytes], { type: voice.mimeType }), "voice.wav");
       const res = await sarvamFetch<{ audio_b64?: string; audio_duration?: number | null }>("/voices/clone", { method: "POST", body: form }, { timeoutMs: 40_000, own403: true });
-      const bytes = Uint8Array.from(Buffer.from(res.audio_b64 ?? "", "base64"));
-      return { bytes, mimeType: "audio/mpeg", seconds: res.audio_duration ?? bytes.length / MP3_BYTES_A_SECOND };
+      const bytes = Buffer.from(res.audio_b64 ?? "", "base64");
+      return { bytes, seconds: res.audio_duration ?? bytes.length / MP3_BYTES_A_SECOND };
+    };
+    try {
+      // In one piece a note of 17 seconds took Sarvam 15 seconds. MP3 files can be put one after the other.
+      const parts = await Promise.all(inParts(words).map(part));
+      return { bytes: Uint8Array.from(Buffer.concat(parts.map((p) => p.bytes))), mimeType: "audio/mpeg", seconds: parts.reduce((sum, p) => sum + p.seconds, 0) };
     } catch (err) {
       if (!(err instanceof AppError) || err.code !== "SARVAM_UPSTREAM_ERROR") throw err;
       throw new AppError(err.code, "KalNahi can't make a voice note right now. Try again later, or send the message as text.", 502, true);

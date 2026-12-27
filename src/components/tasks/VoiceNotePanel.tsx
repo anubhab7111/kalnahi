@@ -127,11 +127,11 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
         <div>
           <p className="text-ink-2">This is what they&apos;ll hear:</p>
           <p lang={langTag(note.language)} className="mt-1 max-w-prose text-lg font-semibold">
-            {wholeNote(note.words, note.language).shown}
+            {wholeNote(note.words, note.language)}
           </p>
           {note.meaning && (
             <p className="mt-3 max-w-prose text-ink-2">
-              In {LANGUAGE_NAMES[note.speaks]}: <span lang={langTag(note.speaks)}>{wholeNote(note.meaning, note.speaks).shown}</span>
+              In {LANGUAGE_NAMES[note.speaks]}: <span lang={langTag(note.speaks)}>{wholeNote(note.meaning, note.speaks)}</span>
             </p>
           )}
           {note.leftOut.length > 0 && <p className="mt-3 max-w-prose">Not in the note: {note.leftOut.join(", ")}. Send the written message too.</p>}
@@ -291,7 +291,7 @@ export function VoiceNotePanel({ taskId, speaks, language, message, onSend, onCl
     setTrouble(null);
     speak(true);
     // The browser's own voice only reads in the demo. It must never pass for the person's.
-    const line = { url: made?.url ?? null, fallbackText: made ? "" : wholeNote(note.words, note.language).spoken, language: note.language, pace: 1 };
+    const line = { url: made?.url ?? null, fallbackText: made ? "" : wholeNote(note.words, note.language), language: note.language, pace: 1 };
     const result = await playAudioResponse(line, () => speak(false));
     if (result === "unavailable") setTrouble(made ? "This browser can't play the note. Save it, and open the file." : "This browser has no voice that could read it.");
   }

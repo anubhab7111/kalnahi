@@ -48,7 +48,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     const { voiceNote, isMock } = await sarvamFor("messages");
     const about = { category: task.category as TaskCategory, vendorName: task.vendorName, amountInr: task.amountInr };
     const words = await voiceNote.write({ message: toSay, language, speaker, task: about });
-    const meaning = speaks === language ? null : await voiceNote.translate({ words, language: speaks, task: about });
+    const [meaning, said] = await Promise.all([speaks === language ? null : voiceNote.translate({ words, language: speaks, task: about }), voiceNote.spell({ words, language })]);
 
     const risks = await Promise.all([words, ...(meaning ? [meaning] : [])].map((text) => voiceNote.judge(text)));
     if (risks.some(({ money, risky }) => Number.isNaN(money + risky))) throw new AppError("SARVAM_UPSTREAM_ERROR", NOT_CHECKED, 502, true);
@@ -56,7 +56,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
 
     // Only these words can be said later. If the browser sent them with the recording, anything could be put in anybody's mouth.
     const noteId = isMock ? null : newId("note");
-    if (noteId) await db.insert(spokenLines).values({ id: noteId, sessionId, text: words, language, pace: 1, createdAt: nowIso() });
+    if (noteId) await db.insert(spokenLines).values({ id: noteId, sessionId, text: said.words, language: said.language, pace: 1, createdAt: nowIso() });
     return NextResponse.json({ id: noteId, words, meaning, leftOut } satisfies VoiceNote);
   } catch (err) {
     return errorResponse(err);

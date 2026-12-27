@@ -217,6 +217,7 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
         return aloud(language, task);
       },
       translate: async ({ language, task }) => aloud(language, task),
+      spell: async (note) => note,
       judge: async () => ({ money: 0, risky: 0 }),
       hear: notInDemo,
       say: notInDemo,

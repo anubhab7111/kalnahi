@@ -24,7 +24,7 @@ let cookie: string | undefined;
 
 interface Asked {
   path: string;
-  json: { messages?: Array<{ role: string; content: string }>; state?: string };
+  json: { messages?: Array<{ role: string; content: string }>; temperature?: number; state?: string };
   form: FormData | null;
 }
 let asked: Asked[] = [];
@@ -35,7 +35,8 @@ let writes: string[];
 let hears: string[];
 /** Prism's two scores for a text. Null when it doesn't answer. */
 let risk: (state: string) => { money: number; risky: number } | null;
-let copies: () => Response;
+/** What the copied voice says of a text. */
+let copies: (text: string) => Response | Promise<Response>;
 
 const next = (answers: string[]) => (answers.length > 1 ? answers.shift()! : (answers[0] ?? ""));
 const sound = (text: string, seconds: number) => Response.json({ audio_b64: Buffer.from(text).toString("base64"), audio_duration: seconds });
@@ -48,7 +49,7 @@ beforeEach(async () => {
   writes = ["ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.", "Hello, ₹2,200 is there twice. Please correct it."];
   hears = [];
   risk = () => ({ money: 0.03, risky: 0.03 });
-  copies = () => sound("mp3 of the note", 12);
+  copies = (text) => sound(`mp3 of "${text}"`, 6);
   vi.stubEnv("DATABASE_URL", `file:${path.join(folder, "test.db")}`);
   vi.stubEnv("MOCK_MODE", "false");
   vi.stubEnv("SARVAM_API_KEY", "test-key");
@@ -57,7 +58,7 @@ beforeEach(async () => {
     const form = init.body instanceof FormData ? init.body : null;
     const json = typeof init.body === "string" ? (JSON.parse(init.body) as Asked["json"]) : {};
     asked.push({ path: pathname, json, form });
-    if (pathname === "/voices/clone") return copies();
+    if (pathname === "/voices/clone") return copies(form!.get("text") as string);
     if (pathname === "/speech-to-text") return Response.json({ transcript: next(hears) });
     if (pathname === "/v2/systemone") {
       const scores = risk(json.state ?? "");
@@ -103,6 +104,8 @@ interface Words {
   speaks?: SupportedLanguage;
   speaker?: "woman" | "man" | null;
 }
+const HINGLISH = "Namaste, Pack B do baar hai. Please theek kar dijiye.";
+const HINDI = "नमस्ते, पैक बी दो बार है। प्लीज़ ठीक कर दीजिए।";
 const write = (taskId: string, { message = BILL, language = "kn", speaks = "en", speaker = null }: Words = {}) => writeNote(post({ message, language, speaks, speaker }), params(taskId));
 
 describe("A message becomes words to say", () => {
@@ -138,10 +141,43 @@ describe("A message becomes words to say", () => {
   });
 
   it("doesn't translate it for somebody who speaks the language", async () => {
-    writes = ["Namaste, Pack B do baar hai. Please theek kar dijiye."];
-    const res = await write((await visit()).id, { language: "hinglish", speaks: "hinglish" });
-    expect(await res.json()).toMatchObject({ meaning: null });
+    writes = [HINDI];
+    const res = await write((await visit()).id, { language: "hi", speaks: "hi" });
+    expect(await res.json()).toMatchObject({ words: HINDI, meaning: null });
     expect(requests("/v2/chat/completions")).toHaveLength(1);
+  });
+
+  describe("in Hinglish, which people read in Latin letters and the voice in Hindi ones", () => {
+    const ask = async () => write((await visit()).id, { language: "hinglish", speaks: "hinglish" });
+
+    it("shows it as people write it, and keeps it as the voice needs it", async () => {
+      const before = (await notes()).length;
+      writes = [HINGLISH, HINDI];
+      expect(await (await ask()).json()).toMatchObject({ words: HINGLISH, meaning: null });
+      expect((await notes()).slice(before)).toEqual([expect.objectContaining({ language: "hi", text: HINDI })]);
+      expect(requests("/v2/chat/completions")[1]!.json.messages![1]!.content).toBe(HINGLISH);
+    });
+
+    it("asks once more when a word got lost", async () => {
+      const before = (await notes()).length;
+      writes = [HINGLISH, HINDI.replace("दो बार ", ""), HINDI];
+      expect((await ask()).status).toBe(200);
+      expect((await notes()).slice(before)).toEqual([expect.objectContaining({ text: HINDI })]);
+    });
+
+    it("gives no note that says something else than people read", async () => {
+      const before = (await notes()).length;
+      writes = [HINGLISH, HINDI.replace("दो बार ", "")];
+      const res = await ask();
+      expect(res.status).toBe(502);
+      expect(await problem(res)).toMatch(/^KalNahi couldn't turn this message into a voice note\./);
+      expect(await notes()).toHaveLength(before);
+    });
+
+    it("keeps out what is never said, in these letters too", async () => {
+      writes = [HINGLISH, HINDI.replace("पैक बी दो बार है", "मुझे ओटीपी बता दीजिए ना")];
+      expect((await ask()).status).toBe(502);
+    });
   });
 
   // In Hindi "I waited" is another word for a woman than for a man. In Kannada it's the same.
@@ -170,6 +206,9 @@ describe("A message becomes words to say", () => {
       const { id } = await visit();
       writes = [wrong, "ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ.", "Hello, ₹2,200 is there twice."];
       expect(await (await write(id)).json()).toMatchObject({ words: "ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ." });
+      // Asked the same way, it would mostly give the same answer.
+      const [first, second] = requests("/v2/chat/completions").map((a) => a.json.temperature!);
+      expect(second).toBeGreaterThan(first!);
     });
 
     it("gives no note that people can't understand", async () => {
@@ -267,6 +306,9 @@ describe("A recording becomes the note", () => {
     return makeNote(new Request("http://localhost/api", { method: "POST", body: form }), params(id));
   };
   const field = (a: Asked, name: string) => a.form!.get(name);
+  const spoken = () => requests("/voices/clone").map((a) => field(a, "text") as string);
+  /** How often the whole note was made. */
+  const times = () => spoken().filter((text) => Object.values(OPENING).includes(text)).length;
   const seconds = async (a: Asked, name: string) => fromWav(new Uint8Array(await (field(a, name) as Blob).arrayBuffer()))!.length / CLIP_RATE;
 
   it("says the words that were shown, and first that it's made by AI", async () => {
@@ -276,11 +318,26 @@ describe("A recording becomes the note", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.text()).toBe("mp3 of the note");
-    const [copy] = requests("/voices/clone");
-    expect(field(copy!, "text")).toBe(NOTE_KN);
-    expect(field(copy!, "language_code")).toBe("kn-IN");
-    expect(field(copy!, "output_audio_codec")).toBe("mp3");
+    expect(await res.text()).toBe(`mp3 of "${OPENING.kn}"mp3 of "${NOTE_KN.replace(OPENING.kn, "").trim()}"`);
+    for (const copy of requests("/voices/clone")) {
+      expect(field(copy, "language_code")).toBe("kn-IN");
+      expect(field(copy, "output_audio_codec")).toBe("mp3");
+    }
+  });
+
+  // A whole note took Sarvam 15 seconds, and a sentence 3.
+  it("has all sentences said at the same time, and puts them in their order", async () => {
+    const waiting: Array<() => void> = [];
+    copies = async (text) => {
+      const last = text !== OPENING.kn;
+      // The first one is ready only after the last one has been asked for.
+      if (last) waiting.forEach((go) => go());
+      else await new Promise<void>((go) => waiting.push(go));
+      return sound(last ? "second" : "first ", 6);
+    };
+    const id = await noteToSay();
+    hears = [PERMISSION.en, NOTE_KN];
+    expect(await (await send(id)).text()).toBe("first second");
   });
 
   it("copies nobody's voice before they have read the lines", async () => {
@@ -300,15 +357,15 @@ describe("A recording becomes the note", () => {
     expect(await seconds(requests("/voices/clone")[0]!, "ref_audio")).toBe(14.5);
   });
 
-  it("writes Hinglish in Latin letters, and says KalNahi's name right", async () => {
-    writes = ["Namaste, Pack B do baar hai. Please theek kar dijiye."];
+  it("hears the lines in Latin letters from people who read Hinglish, and says the note from Hindi ones", async () => {
+    writes = [HINGLISH, HINDI];
     const id = await noteToSay({ language: "hinglish", speaks: "hinglish" });
-    hears = [PERMISSION.hinglish, `${OPENING.hinglish} Namaste, Pack B do baar hai. Please theek kar dijiye.`];
+    hears = [PERMISSION.hinglish, `${OPENING.hi} ${HINDI}`];
     expect((await send(id, { language: "hinglish" })).status).toBe(200);
-    expect(field(requests("/voices/clone")[0]!, "text")).toBe(`${OPENING.hi} Namaste, Pack B do baar hai. Please theek kar dijiye.`);
+    expect(spoken()).toEqual([OPENING.hi, HINDI]);
     expect(requests("/speech-to-text").map((a) => [field(a, "language_code"), field(a, "mode")])).toEqual([
       ["hi-IN", "translit"],
-      ["hi-IN", "translit"],
+      ["hi-IN", "transcribe"],
     ]);
   });
 
@@ -317,17 +374,26 @@ describe("A recording becomes the note", () => {
       const id = await noteToSay();
       hears = [PERMISSION.en, "ಇದು ನನ್ನ ಧ್ವನಿ", NOTE_KN];
       expect((await send(id)).status).toBe(200);
-      expect(requests("/voices/clone")).toHaveLength(2);
+      expect(times()).toBe(2);
     });
 
     it.each([
       ["another amount", NOTE_KN.replace("2,200", "22,000")],
       ["everything but that it's made by AI", NOTE_KN.replace(OPENING.kn, "")],
+      ["everything but the amount", NOTE_KN.replace("₹2,200 ", "")],
     ])("and makes it again if it says %s", async (_wrong, heard) => {
       const id = await noteToSay();
       hears = [PERMISSION.en, heard, NOTE_KN];
       expect((await send(id)).status).toBe(200);
-      expect(requests("/voices/clone")).toHaveLength(2);
+      expect(times()).toBe(2);
+    });
+
+    // Saaras has written every amount as digits so far. Nobody should be stuck if it writes one as a word.
+    it("but takes it when only the amount is missing, and again the second time", async () => {
+      const id = await noteToSay();
+      hears = [PERMISSION.en, NOTE_KN.replace("₹2,200 ", "")];
+      expect((await send(id)).status).toBe(200);
+      expect(times()).toBe(2);
     });
 
     // The page asks for a new recording when it gets a 422. The same one wouldn't help.
@@ -337,13 +403,13 @@ describe("A recording becomes the note", () => {
       const res = await send(id);
       expect(res.status).toBe(422);
       expect(await problem(res)).toMatch(/^Your voice didn't come out right\./);
-      expect(requests("/voices/clone")).toHaveLength(2);
+      expect(times()).toBe(2);
     });
 
     // Saaras takes 30 seconds at a time.
     it("and hears a long one in pieces", async () => {
       const id = await noteToSay();
-      copies = () => sound("0123456789", 62);
+      copies = (text) => (text === OPENING.kn ? sound("01234", 31) : sound("56789", 31));
       const parts = [NOTE_KN.slice(0, 40), NOTE_KN.slice(40, 70), NOTE_KN.slice(70)];
       hears = [PERMISSION.en, ...parts];
       expect((await send(id)).status).toBe(200);

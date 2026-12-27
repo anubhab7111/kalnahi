@@ -40,5 +40,47 @@ export const AMOUNTS_HEARD: Partial<Record<SupportedLanguage, { said: string; he
   gu: { said: "₹2,499 અને ₹350 પાછા આપો.", heard: "2499 રૂપીસ અને 350 રૂપીસ પાછા આપો." },
   pa: { said: "₹18,450 ਅਤੇ ₹1,250 ਵਾਪਸ ਕਰੋ।", heard: "18,450 ਰੁਪੀਸ ਅਤੇ 1,250 ਰੁਪੀਸ ਵਾਪਸ ਕਰੋ।" },
   od: { said: "₹45,000 ଏବଂ ₹2,200 ଫେରାଇ ଦିଅନ୍ତୁ।", heard: "45,000 ରୁପିଜ୍ ଏବଂ 2,200 ରୁପିଜ୍ ଫେରାଇ ଦିଅନ୍ତୁ।" },
-  hinglish: { said: "₹1,50,000 aur ₹7,350 wapas kar dijiye.", heard: "Ek lakh pachaas hazaar rupees aur saat hazaar teen sau pachaas rupees waapas kar dijiye." },
+  hi: { said: "₹1,50,000 और ₹7,350 वापस कर दीजिए।", heard: "₹1,50,000 और ₹7,350 वापस कर दीजिए।" },
 };
+
+/** Two whole notes that went through the app on that day, and what Saaras heard. The third one was said from Latin letters, so it came out as "abhi take nahi mile". */
+export const NOTES_HEARD: ReadonlyArray<{ language: SupportedLanguage; note: string; heard: string; right: boolean }> = [
+  {
+    language: "kn",
+    note: "ನಮಸ್ತೆ ಗೌಡ ಜೀ, ಫ್ಲ್ಯಾಟ್ ಖಾಲಿ ಮಾಡಿ ಎರಡು ತಿಂಗಳು ಆಯ್ತು. ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರೂಪಾಯಿ ಡಿಪಾಸಿಟ್ ಈ ಶುಕ್ರವಾರದ ಒಳಗೆ ವಾಪಸ್ ಕೊಡಿ.",
+    heard: "ಇದು ನನ್ನ ಧ್ವನಿ, ಕಲ್ ನಹಿ ಆ್ಯಪ್ ಇದನ್ನು ಎಐ ಮೂಲಕ ಮಾಡಿದೆ. ನಮಸ್ತೆ ಗೌಡಾಜಿ, ಫ್ಲ್ಯಾಟ್ ಖಾಲಿ ಮಾಡಿ ಎರಡು ತಿಂಗಳು ಆಯಿತು. ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರೂಪಾಯಿ ಡಿಪಾಸಿಟ್ ಈ ಶುಕ್ರವಾರದ ಒಳಗೆ ವಾಪಸ್ ಕೊಡಿ.",
+    right: true,
+  },
+  {
+    language: "hi",
+    note: "हाय रोहन, डिनर के 1,480 रुपीस अभी तक नहीं मिले. प्लीज संडे तक भेज़ दो.",
+    heard: "ये मेरी आवाज़ है जो कल नहीं, ऐप ने एआई से बनाई है। हाय रोहन, डिनर के 1480 ₹ अभी तक नहीं मिले। प्लीज़ संडे तक भेज दो।",
+    right: true,
+  },
+  {
+    language: "hi",
+    note: "हाय रोहन, ट्रिप के 3,250 रुपीज़ और डिनर के 1,480 रुपीज़ अभी तक नहीं मिले हैं. प्लीज़ संडे तक भेज दो.",
+    heard: "ये मेरी आवाज़ है जो कल नहीं ऐप ने एआई से बनाई है। हाय रोहन, ट्रिप की ₹3250 और डिनर की ₹1480 अभी टेक नाहीं माइल है। आर्डन, प्लीज़ संडे टेक भेज दो।",
+    right: false,
+  },
+];
+
+/** Hinglish notes, and how 105B wrote them in Hindi letters on 27 December 2026. */
+export const IN_HINDI_LETTERS: ReadonlyArray<readonly [hinglish: string, hindi: string]> = [
+  [
+    "Hi Rohan, trip ke 3,250 rupees aur dinner ke 1,480 rupees abhi tak nahi mile hain. Please Sunday tak bhej do.",
+    "हाय रोहन, ट्रिप के 3,250 रुपीज़ और डिनर के 1,480 रुपीज़ अभी तक नहीं मिले हैं. प्लीज़ संडे तक भेज दो.",
+  ],
+  [
+    "Sir, AC ki service ke 1,200 diye the, par AC abhi bhi thanda nahi karta. Kal 5 PM tak kisi ko bhej do.",
+    "सर, एसी की सर्विस के 1,200 दिए थे, पर एसी अभी भी ठंडा नहीं करता। कल 5 PM तक किसी को भेज दो।",
+  ],
+  [
+    "Hello IndiGo, mera PNR wala ticket cancel ho gaya tha. 6,480 ka refund 7 din mein aana tha, abhi tak nahi aaya.",
+    "हेलो इंडिगो, मेरा पीएनआर वाला टिकट कैंसल हो गया था। 6,480 का रिफंड 7 दिन में आना था, अभी तक नहीं आया।",
+  ],
+  [
+    "Bhaiya, kal subah do packet doodh extra de dena, paise mahine ke hisaab mein jod dena.",
+    "भैया, कल सुबह 2 पैकेट दूध एक्स्ट्रा दे देना, पैसे महीने के हिसाब में जोड़ देना।",
+  ],
+];

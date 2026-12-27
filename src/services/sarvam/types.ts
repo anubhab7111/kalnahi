@@ -238,6 +238,8 @@ export interface SarvamAdapterSuite {
     write(input: { message: string; language: SupportedLanguage; speaker: Speaker; task: AboutTask }): Promise<string>;
     /** The same in a language that they know. */
     translate(input: { words: string; language: SupportedLanguage; task: AboutTask }): Promise<string>;
+    /** The same words as the voice needs them, and their language: Hinglish becomes Hindi letters. */
+    spell(input: { words: string; language: SupportedLanguage }): Promise<{ words: string; language: SupportedLanguage }>;
     /** How sure Prism is that it does what scams do. NaN when it doesn't answer. */
     judge(words: string): Promise<NoteRisk>;
     /** What Saaras hears, in the letters that KalNahi writes: Hinglish in Latin ones. */

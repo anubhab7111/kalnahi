@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { ensureSchema, getDb } from "@/db";
 import { spokenLines } from "@/db/schema";
 import { LanguageCodeSchema, type SupportedLanguage } from "@/domain/languages";
-import { gavePermission, saysTheNote, wholeNote } from "@/domain/voiceNote";
+import { gavePermission, namesEveryAmount, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { CLIP_RATE, firstWords, fromWav, toWav } from "@/lib/clip";
 import { AppError, errorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -48,12 +48,13 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     if (!gavePermission(await voiceNote.hear({ sound: wav(recording), language: reads }), reads)) throw new AppError("INVALID_INPUT", NOT_READ, 422);
 
     const language = note.language as SupportedLanguage;
-    const { spoken } = wholeNote(note.text, language);
     const voice = wav(firstWords(recording));
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const sound = await voiceNote.say({ words: spoken, language, voice });
+      const sound = await voiceNote.say({ words: wholeNote(note.text, language), language, voice });
       // A copied voice now and then says something else, and the person may not know the language.
-      if (saysTheNote(await voiceNote.hear({ sound, language }), note.text, language)) {
+      const heard = await voiceNote.hear({ sound, language });
+      // If an amount is missing twice, but nothing is wrong, Saaras has written it as a word.
+      if (saysTheNote(heard, note.text, language) && (attempt === 2 || namesEveryAmount(heard, note.text))) {
         return new Response(sound.bytes, { headers: { "Content-Type": sound.mimeType, "Cache-Control": "no-store" } });
       }
       logger.warn("voice_note_says_something_else", { attempt, language });

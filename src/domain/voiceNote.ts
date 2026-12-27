@@ -57,14 +57,8 @@ export const OPENING: Record<SupportedLanguage, string> = {
   od: "ଏହା ମୋ ସ୍ୱର, କଲ୍ ନହିଁ ଆପ୍ ଏହାକୁ ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି କରିଛି।",
 };
 
-/**
- * The whole note, as people read it and as the voice needs it. From Latin letters the voice doesn't say "KalNahi" right,
- * so Hinglish begins with the Hindi line, which sounds the same.
- */
-export const wholeNote = (note: string, language: SupportedLanguage) => ({
-  shown: `${OPENING[language]} ${note}`,
-  spoken: `${OPENING[language === "hinglish" ? "hi" : language]} ${note}`,
-});
+/** The whole note, as people read it and as the voice says it. */
+export const wholeNote = (note: string, language: SupportedLanguage) => `${OPENING[language]} ${note}`;
 
 /** Links, email addresses and payment addresses. */
 const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"')]*[^\s<>"').,;:!?]|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*/giu;
@@ -78,6 +72,24 @@ const namesSecret = (text: string) => findSecret(text) !== null || findRemoteCon
 
 /** The end of a sentence, but not the full stop in "Dr. Rao" or "Rs. 500". */
 const SENTENCE_END = /(?<=[.!?।॥])(?<!(?:^|[^\p{L}])(?:dr|mrs?|ms|rs|no|smt|prof|डॉ|रु)\.)\s+/iu;
+
+/** The voice needs a few words to sound right, and nobody gains from a dozen small requests. */
+const SHORTEST_PART = 40;
+const MOST_PARTS = 6;
+
+/** The sentences of a note, as parts that can be said at the same time. The voice takes about as long as the text it gets. */
+export function inParts(spoken: string): string[] {
+  const enough = Math.max(SHORTEST_PART, spoken.length / MOST_PARTS);
+  const parts: string[] = [];
+  for (const sentence of spoken.split(SENTENCE_END)) {
+    const last = parts.at(-1);
+    if (last !== undefined && last.length < enough) parts[parts.length - 1] = `${last} ${sentence}`;
+    else parts.push(sentence);
+  }
+  // A short "Thank you." at the end goes with the sentence before it.
+  if (parts.length > 1 && parts.at(-1)!.length < enough) parts.push(parts.splice(-2).join(" "));
+  return parts;
+}
 
 /** "Transfer it by Friday, and I won't share any OTP" keeps its first half. */
 function withoutSecret(sentence: string): string {
@@ -143,6 +155,19 @@ export function numbersAreFrom(note: string, message: string): boolean {
   return numbersIn(note).every((n) => real.has(n) || [1e3, 1e5, 1e7].some((many) => real.has(String(Math.round(Number(n.replace(":", ".")) * many)))));
 }
 
+/** 105B may write "do packet" as "2 पैकेट", which sounds the same. */
+const longNumbersIn = (text: string) => numbersIn(text).filter((n) => n.length > 1).join(" ");
+
+/**
+ * Whether a Hinglish note in Hindi letters is still the same note: as many words, and the same numbers in the same order.
+ * The voice needs these letters. From Latin ones it read "tak" as the English "take". Only "10:30 AM" may stay as it is.
+ */
+export function sameNote(hinglish: string, hindi: string): boolean {
+  const words = hindi.split(/\s+/);
+  const latin = words.filter((word) => /\p{Script=Latin}/u.test(word));
+  return words.length === hinglish.split(/\s+/).length && latin.length <= words.length / 5 && longNumbersIn(hindi) === longNumbersIn(hinglish);
+}
+
 /** What a copied voice never says, whatever the models think of it: a code, an app to watch the screen, a link, an account. */
 export const cantBeSaid = (text: string) => namesSecret(text) || has(ADDRESS, text) || has(LONG_NUMBER, text);
 
@@ -158,43 +183,58 @@ export interface NoteRisk {
 const RISK_LIMIT = 0.5;
 export const mayBeSaid = ({ money, risky }: NoteRisk) => money < RISK_LIMIT && risky < RISK_LIMIT;
 
-/** The text as runs of three letters, which survive a different spelling and a word that got lost. */
+/** The word for rupees. Saaras writes "₹3250" for "3,250 रुपीज़". */
+const RUPEES = /(?<![\p{L}\p{M}])(?:rs|rupee|rupay|रुप|টাকা|রুপি|ரூபா|ருபீ|రూపా|రూపీ|રૂપિ|રૂપી|ರೂಪಾ|ರುಪೀ|രൂപ|റുപ്പീ|ਰੁਪ|ଟଙ୍କା|ରୁପି)[\p{L}\p{M}]*/giu;
+/** The dot under a letter. 105B writes "प्लीज" for "प्लीज़". */
+const DOT = /[\u093c\u09bc\u0a3c\u0abc\u0b3c]/g;
+
+/** The words as runs of three letters, which survive a different spelling and a word that got lost. */
 function runs(text: string): Map<string, number> {
-  const letters = ` ${text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
+  const letters = ` ${text.normalize("NFC").toLowerCase().replace(DOT, "").replace(RUPEES, " ").replace(/[^\p{L}\p{M}]+/gu, " ").trim()} `;
   const found = new Map<string, number>();
   for (let i = 0; i + 3 <= letters.length; i++) found.set(letters.slice(i, i + 3), (found.get(letters.slice(i, i + 3)) ?? 0) + 1);
   return found;
 }
-const count = (found: Map<string, number>) => [...found.values()].reduce((sum, times) => sum + times, 0);
-const inBoth = (a: Map<string, number>, b: Map<string, number>) => [...a].reduce((sum, [run, times]) => sum + Math.min(times, b.get(run) ?? 0), 0);
+
+/** Whether so much of a text is in what Saaras heard. */
+function isThere(text: string, heard: string, enough: number): boolean {
+  const [part, all] = [runs(text), runs(heard)];
+  let [there, whole] = [0, 0];
+  for (const [run, times] of part) {
+    there += Math.min(times, all.get(run) ?? 0);
+    whole += times;
+  }
+  return there / whole >= enough;
+}
+const beginsWith = (text: string, heard: string, enough: number) => isThere(text, heard.slice(0, text.length * 1.25), enough);
 
 /**
- * How alike the permission has to be to what Saaras heard. It got 0.86 or more when the lines were read out in full, 0.81
- * when every sixth word was lost, and at most 0.60 when somebody talked for as long before them. The first seconds become
- * the voice, so nobody else may be talking there. Other texts got 0.33 at most.
+ * How much of the lines has to be there. It was 0.91 or more when they were read out in full, 0.74 or more when every sixth
+ * word was lost, and 0.5 at most when only half was read.
  */
 const ENOUGH_READ = 0.65;
 
-/** Whether somebody has read the permission aloud, going by what Saaras heard. */
+/**
+ * Whether somebody has read the permission aloud, going by what Saaras heard. The first seconds become the voice, so the
+ * lines have to begin right away: after five seconds of somebody else, at most 0.59 of the first half was where it belongs.
+ */
 export function gavePermission(heard: string, language: SupportedLanguage): boolean {
-  const [a, b] = [runs(heard), runs(PERMISSION[language])];
-  return (2 * inBoth(a, b)) / (count(a) + count(b)) >= ENOUGH_READ;
+  const lines = PERMISSION[language];
+  return isThere(lines, heard, ENOUGH_READ) && beginsWith(lines.slice(0, lines.length / 2), heard, ENOUGH_READ);
 }
 
-/** How much of a text has to be there. It was 0.85 or more in every note that came out right, and 0.64 at most in half a note. */
-const ENOUGH_SAID = 0.7;
-function isThere(text: string, heard: string): boolean {
-  const [part, all] = [text, heard].map((t) => runs(plainDigits(t).replace(/\d+/g, " "))) as [Map<string, number>, Map<string, number>];
-  return inBoth(part, all) / count(part) >= ENOUGH_SAID;
-}
+/** How much of a note has to be there. It was 0.85 or more in all that came out right, and 0.71 when the voice read Hindi as English. */
+const ENOUGH_SAID = 0.78;
 const amountsIn = (text: string) => plainDigits(text).match(/\d{3,}/g) ?? [];
 
-/**
- * Whether the finished note says what it should, going by what Saaras heard: first that it's made by AI, then the note,
- * and no other amount. Saaras writes amounts as digits. In Hinglish it writes them out, so words may come on top.
- */
+/** Whether the finished note says what it should, going by what Saaras heard: first that it's made by AI, then the note, and no other amount. */
 export function saysTheNote(heard: string, note: string, language: SupportedLanguage): boolean {
-  const opening = OPENING[language];
   const amounts = new Set(amountsIn(note));
-  return isThere(opening, heard.slice(0, opening.length * 1.25)) && isThere(note, heard) && amountsIn(heard).every((amount) => amounts.has(amount));
+  return beginsWith(OPENING[language], heard, ENOUGH_SAID) && isThere(note, heard, ENOUGH_SAID) && amountsIn(heard).every((amount) => amounts.has(amount));
+}
+
+/** Whether every amount was heard. In all tests Saaras wrote them as digits, 21 amounts in ten languages. */
+export function namesEveryAmount(heard: string, note: string): boolean {
+  const there = new Set(amountsIn(heard));
+  return amountsIn(note).every((amount) => there.has(amount));
 }
