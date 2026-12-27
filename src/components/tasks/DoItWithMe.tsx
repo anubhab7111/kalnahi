@@ -28,6 +28,17 @@ export function CompanionBar({ state, title, opens, toSend, companion }: Compani
   const opening = line === "opening";
   const bar = useRef<HTMLElement>(null);
 
+  // It covers the lower edge of the page. What sticks there has to know how much.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const height = new ResizeObserver(() => root.setProperty("--bar", `${bar.current?.offsetHeight ?? 0}px`));
+    if (bar.current) height.observe(bar.current);
+    return () => {
+      height.disconnect();
+      root.removeProperty("--bar");
+    };
+  }, []);
+
   // A pressed button often disappears, and the keyboard's place on the page with it. So the bar takes it over, also when it
   // first appears, because it comes after everything else on the page.
   useEffect(() => {
