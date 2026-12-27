@@ -34,7 +34,7 @@ flowchart TD
 | Sarvam Product | Endpoint & Model | Concrete Role in KalNahi |
 | :--- | :--- | :--- |
 | **Sarvam 105B** | `POST /v2/chat/completions` (`sarvam-105b`, `sarvam-105b-conversations`) | Splits intersecting compound tasks, drafts formal replies, runs live call negotiation + AI rep simulator (`x-session-affinity` caching), and **interprets both ways** when the two sides of a call speak different languages |
-| **Sarvam Prism** | `POST /v2/systemone` (`sarvam-prism`) | Zero-output-token calibrated probabilities (`noul` / `score`) driving the **live risk scores & OTP/Coercion Hard-Block** |
+| **Sarvam Prism** | `POST /v2/systemone` (`sarvam-prism`) | Zero-output-token calibrated probabilities (`noul` / `score`) driving the **live risk scores & OTP/Coercion Hard-Block**. Before a plan, it also says **whether anybody has to be written to at all** |
 | **Dictate** | `POST /v2/dictate` (`style: {"preset":"clean"}`) | Cleans home **Voice Rants** (strips fillers & false starts with custom Indian vendor vocabulary) before planning |
 | **Saaras** | `POST /speech-to-text` (`saaras:v4`, `mode=codemix`) | **Verbatim** live call transcription so `Prism` never misses a sneaky OTP or urgency phrase |
 | **Bulbul** | `POST /text-to-speech/stream` (`bulbul:v4-flash`) | Adaptive-pace spoken memory recaps (`0.90x` calmer ↔ `1.08x` brisk) & live call audio, played while it is still being spoken |

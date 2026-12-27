@@ -7,7 +7,8 @@ import { withNumbersFrom } from "@/domain/copiedNumbers";
 import type { PrismScores } from "@/domain/firewall";
 import { LANGUAGE_NAMES, mapBcp47ToSupportedLanguage } from "@/domain/languages";
 import { ownWords } from "../ownWords";
-import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type SarvamAdapterSuite } from "../types";
+import { withStepToSend } from "./sendStep";
+import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type ParsedDocumentResult, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
 import { companySearch } from "./companySearch";
 import { documentText, type DocAiResults } from "./documentText";
@@ -160,31 +161,61 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
   }
 
   /**
+   * Puts yes-or-no questions to Prism, and gives a score from 0 to 1 for each. Without an answer it's NaN, which is
+   * neither above nor below any limit. The answers only help 105B, so nobody waits long for them.
+   */
+  async function askPrism<Q extends string>(state: string, questions: Record<Q, string>): Promise<Record<Q, number>> {
+    const names = Object.keys(questions) as Q[];
+    const body = { model: "sarvam-prism", state, questions: Object.fromEntries(names.map((name) => [name, { type: "noul", instructions: questions[name] }])) };
+    const res = await sarvamFetch<PrismResponse>(
+      "/v2/systemone",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      { timeoutMs: 4000 }
+    ).catch(() => null);
+    return Object.fromEntries(names.map((name) => [name, res?.answers?.[name]?.noul ?? NaN])) as Record<Q, number>;
+  }
+
+  /**
    * Whether the person already turned to the company about this task. While it writes, 105B takes "I have to call them"
    * for "I called them", and told not to, it also drops the calls that were made. Prism keeps the two apart.
    * Without an answer it's a no: a message that leaves out a call is better than one that makes one up.
    */
   async function alreadyContacted(taskTitle: string, vendorName: string | null, note: string): Promise<boolean> {
-    const res = await sarvamFetch<PrismResponse>(
-      "/v2/systemone",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "sarvam-prism",
-          state: `Task: ${taskTitle} | Company or office: ${vendorName ?? "not named"} | Note: ${note}`,
-          questions: {
-            contacted: {
-              type: "noul",
-              instructions:
-                "Does the note say that the person already contacted the company or office of this task, by phone, in writing or in person, or made a request or complaint there? What they only plan to do doesn't count.",
-            },
-          },
-        }),
-      },
-      { timeoutMs: 4000 }
-    ).catch(() => null);
-    return (res?.answers?.contacted?.noul ?? 0) > 0.6;
+    const { contacted } = await askPrism(`Task: ${taskTitle} | Company or office: ${vendorName ?? "not named"} | Note: ${note}`, {
+      contacted:
+        "Does the note say that the person already contacted the company or office of this task, by phone, in writing or in person, or made a request or complaint there? What they only plan to do doesn't count.",
+    });
+    return contacted > 0.6;
+  }
+
+  /**
+   * What 105B has to know before it plans. By itself it planned no message to an airline that kept ₹1,850 back, wrote
+   * "I am paying my bill" to the gas company, and added an electricity bill that nobody had named. The limits come from
+   * real scores (ADR-023). Between them, or without an answer, 105B decides.
+   */
+  async function judgeNote(note: string, paper?: ParsedDocumentResult | null) {
+    const state = [
+      paper && `Company or office: ${paper.vendorName ?? "not named"}`,
+      note && `The person's note: ${note.slice(0, 1200)}`,
+      paper && `The paper: ${paper.plainSummary}`,
+      paper && paper.redFlags.length > 0 && `What stands out: ${paper.redFlags.join(" ")}`,
+    ];
+    const scores = await askPrism(state.filter(Boolean).join(" | "), {
+      owes_something:
+        "Does the company or office have to do something for the person, such as give money back, correct or explain a charge, repair something, send something, or change or cancel a booking? Taking a payment, or wanting something from the person, doesn't count.",
+      reason_to_write:
+        "Is there a reason for the person to write to the company or office, because it did something wrong, owes them something, or has to explain, repair, send or change something? A bill that only has to be paid is no reason.",
+      wants_to_write: "Does the person want to write to somebody, call somebody, or ask somebody for something, such as a booking, a day off or a document?",
+      second_matter: "Does the person's note also name another matter that has nothing to do with this paper, such as a second company or a different chore?",
+    });
+    const highest = Math.max(scores.owes_something, scores.reason_to_write, note ? scores.wants_to_write : 0);
+    const onlyThisPaper = paper ? !note || scores.second_matter < 0.5 : false;
+    return {
+      onlyThisPaper,
+      nobodyElse: highest < 0.3,
+      /** With a second matter in the note, the scores may be about that one. */
+      theyMustAct: onlyThisPaper && highest >= 0.5,
+    };
   }
 
   /** A first message for a task, from the person's note. */
@@ -215,6 +246,10 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
 
     llm: {
       async decomposeTasks({ text, language, documentContext, simplicityPref }) {
+        // When 105B got a document as the note too, it looked for a second subject: "HDFC Bank late fee", from an IndiGo notice.
+        const note = ownWords(text, documentContext);
+        const { onlyThisPaper, nobodyElse, theyMustAct } = await judgeNote(note, documentContext);
+
         const system = [
           "You are KalNahi, an India-first everyday task execution planner.",
           todayInIndia(),
@@ -226,16 +261,18 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           "dueBefore: true if dueWords says before, as in \"before March\" or \"Friday se pehle\", otherwise false. dueWeekday: the weekday that dueWords names, in English, or null. dueDate: the day that dueWords names, or only the month, such as 2027-03 for \"before March\".",
           "stepType: send_draft only for sending the draft, make_call only for a phone call, confirm_outcome for checking the result, reminder for something to do later, otherwise review_doc.",
           "draft: a message to the company, office or person who can fix this. Write one whenever somebody else is involved, even when a step is a phone call. It is sent exactly as you write it: use only what the note says, leave out what you don't know, and never write a blank in brackets such as [Your Name] or [date]. If the other side offers less than they owe, ask for the full amount. null only for a chore that involves nobody else.",
+          theyMustAct && "The company or office has to do something about this document. So the task has a step with the stepType send_draft, and a draft that asks for it.",
+          nobodyElse && "Nobody else has to do anything here: the person only pays, reads or does something. So draft is null, and no step has the stepType send_draft or make_call.",
           "links: an empty list for one task. sharedWords: the words in the note that name the one thing that two tasks are both about, such as \"Mummy's discharge bill\", copied letter for letter, or null.",
           `Write every text in ${languageForPrompt(language)}, straight to the person as "you". Never write "the user" or a tempKey in a text.`,
           `Adapt clarity level (simplicityPref=${simplicityPref.toFixed(2)} — higher means simpler atomic steps and warm plain wording).`,
-        ].join("\n");
+        ]
+          .filter(Boolean)
+          .join("\n");
 
-        // When 105B got a document as the note too, it looked for a second subject: "HDFC Bank late fee", from an IndiGo notice.
-        const note = ownWords(text, documentContext);
-        const about = note
-          ? "that came with the note (the first task is about it)"
-          : "(the person sent nothing else. Make one task of it, with a step for everything they need to do)";
+        const about = onlyThisPaper
+          ? `${note ? "that came with the note (the note is only about this document." : "(the person sent nothing else."} Make one task of it, with a step for everything they need to do)`
+          : "that came with the note (the first task is about it)";
         const source = [
           note && `NOTE:\n"""${note.slice(0, 3500)}"""`,
           documentContext &&
@@ -256,23 +293,28 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         const printed = documentContext?.dueDate;
         const plan = await askForJson({ system, user: source, shape: planFrom(source, printed), problem });
 
-        const [first] = plan.tasks;
+        const planned = onlyThisPaper ? plan.tasks.slice(0, 1) : plan.tasks;
+        const [first] = planned;
         if (first && printed && (!first.dueDate || printed < first.dueDate)) first.dueDate = printed;
 
         // Now and then 105B plans a dispute, a call or an email and forgets the message for it, or leaves a blank in it.
         const tasks = await Promise.all(
-          plan.tasks.map(async (task) => {
+          planned.map(async (task) => {
+            const otherSteps = task.steps.filter((s) => s.stepType !== "send_draft");
+            if (nobodyElse && otherSteps.length > 0) return { ...task, draft: null, steps: otherSteps };
             const { title, category, vendorName, referenceId, amountInr } = task;
-            const involvesOthers = category === "refund_dispute" || task.steps.some((s) => s.stepType === "send_draft" || s.stepType === "make_call");
-            if (task.draft || !involvesOthers) return task;
+            const involvesOthers = theyMustAct || category === "refund_dispute" || task.steps.some((s) => s.stepType === "send_draft" || s.stepType === "make_call");
+            if (!task.draft && !involvesOthers) return task;
+            const steps = withStepToSend(task.steps, language);
+            if (task.draft) return { ...task, steps };
             const message = await writeMessage(
               { taskTitle: title, category, vendorName, referenceId, amountInr, channel: "email", language, tone: "balanced", simplicityPref, contextSummary: text },
               problem
             );
-            return { ...task, draft: { channel: "email" as const, ...message } };
+            return { ...task, steps, draft: { channel: "email" as const, ...message } };
           })
         );
-        return { ...plan, tasks };
+        return { tasks, links: tasks.length > 1 ? plan.links : [] };
       },
 
       async generateDraft({ currentMessage, ...input }) {
