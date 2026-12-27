@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Mail, MessageCircle, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, ExternalLink, Mail, MessageCircle, Phone, ThumbsDown, ThumbsUp } from "lucide-react";
 import { button } from "@/components/ui/button";
 import { LanguageSelect } from "@/components/ui/LanguageSelect";
 import { Notice } from "@/components/ui/Notice";
@@ -20,7 +20,7 @@ interface DraftEditorProps {
   onSave: (body: string) => Promise<void>;
   onRewrite: (language: SupportedLanguage) => Promise<void>;
   onRate: (helpful: boolean) => void;
-  /** Present when there is an unfinished "send it" step to tick off. */
+  /** Present when there is an unfinished step to tick off once they know. */
   onSent?: () => void;
   /** What stands above the message: who gets it. */
   children?: React.ReactNode;
@@ -40,10 +40,10 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, o
     setTimeout(() => setCopied(false), 2000);
   }
 
-  /** Without an address the message can only go in through the company's own page. */
-  const page = contact && !contact.email && !sample ? contact.page : null;
+  /** Without an address it's a call, or the message goes in on the company's own page. */
+  const elsewhere = contact && !contact.email && !sample ? contact : null;
   const emailFirst = Boolean(contact?.email) || draft.channel !== "whatsapp";
-  const firstChoice = page ? "page" : emailFirst ? "email" : "whatsapp";
+  const firstChoice = elsewhere ? "elsewhere" : emailFirst ? "email" : "whatsapp";
   const variant = (choice: typeof firstChoice) => (choice === firstChoice ? "primary" : "quiet");
 
   const whatsapp = (
@@ -117,9 +117,15 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, o
       />
 
       <div className="flex flex-wrap gap-3">
-        {page && (
+        {elsewhere?.phone && (
+          <a href={`tel:${elsewhere.phone}`} onClick={() => setOpened(true)} className={button("primary")}>
+            <Phone className="size-5" aria-hidden="true" />
+            Call {elsewhere.phone}
+          </a>
+        )}
+        {elsewhere && !elsewhere.phone && (
           <a
-            href={page}
+            href={elsewhere.page}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => {
@@ -146,7 +152,7 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, o
 
       {opened && onSent && (
         <Notice tone="ask">
-          <p>Did you send it?</p>
+          <p>{elsewhere?.phone ? "Did you tell them?" : "Did you send it?"}</p>
           <button type="button" className={button("primary", "md", "mt-3")} onClick={onSent}>
             Yes, tick it off
           </button>

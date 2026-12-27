@@ -78,12 +78,20 @@ export function SendTo({ task, sample, canSearch, state }: SendToProps) {
   const contact = recipientFor(task);
   const question = questionAbout(task);
   if (!contact && !question) return null;
+  const reachable = contact !== null || state.search?.status === "found";
   return (
     <section aria-labelledby="send-to-title">
       <p id="send-to-title" className="text-ink-2">
-        {contact?.phone && !contact.email ? "Call" : "Send to"}
+        {contact?.phone ? "Call" : "Send to"}
       </p>
-      {contact ? <Known contact={contact} sample={sample} /> : question && <Unknown question={question} canSearch={canSearch} state={state} />}
+      {contact ? <Known contact={contact} /> : question && <Unknown question={question} canSearch={canSearch} state={state} />}
+      {sample && reachable && (
+        <p className="max-w-prose text-ink-2">
+          {contact?.email
+            ? "This is a sample, so KalNahi leaves the address out when you open the email. Real people read it."
+            : "This is a sample, so please don't write to them or call. Real people answer there."}
+        </p>
+      )}
     </section>
   );
 }
@@ -98,33 +106,27 @@ function PageLink({ page, children }: { page: string; children: React.ReactNode 
   );
 }
 
-function Known({ contact, sample }: { contact: CompanyContact; sample: boolean }) {
-  const { name, reader, email, phone, phoneNote, page, checkedOn } = contact;
+function Known({ contact: { name, reader, email, phone, place, how, page, checkedOn } }: { contact: CompanyContact }) {
   const source = <PageLink page={page}>{siteOf(page)}</PageLink>;
-  if (!email && !phone) {
-    return (
-      <>
-        <p className={strong}>{whose(name)} own page</p>
-        <p className="max-w-prose text-ink-2">
-          KalNahi has no address for them that it could check
-          {sample ? <>, only their page on {source}. This is a sample, so please don&apos;t send it. Real people read it.</> : <>. Paste the message on {source}.</>}
-        </p>
-      </>
-    );
-  }
+  const instructions = [
+    email && `The ${reader} at ${name} reads it.`,
+    phone && `${name} takes complaints by phone. Use the message as your notes.`,
+    how,
+  ];
   return (
     <>
-      <p className={strong}>
-        {email ?? (
-          <a href={`tel:${phone}`} className="underline decoration-2 underline-offset-4">
-            {phone}
-          </a>
-        )}
-      </p>
+      <p className={strong}>{email ?? phone ?? place ?? `${whose(name)} own page`}</p>
       <p className="max-w-prose text-ink-2">
-        {email ? `The ${reader} at ${name} reads it. The address is on ` : `${name} takes complaints by phone${phoneNote ? `, ${phoneNote}` : ""}. Use the message as your notes. The number is on `}
-        {source}.{checkedOn && ` KalNahi checked it on ${formatDay(checkedOn, true)}.`}
-        {email && sample && " This is a sample, so KalNahi leaves the address out when you open the email. Real people read it."}
+        {instructions.filter(Boolean).join(" ")}{" "}
+        {checkedOn ? (
+          <>
+            This is from {source}, and KalNahi checked it on {formatDay(checkedOn, true)}.
+          </>
+        ) : (
+          <>
+            KalNahi has no address for them, only their page on {source}. It couldn&apos;t open that page to check it, so have a look before you write.
+          </>
+        )}
       </p>
     </>
   );

@@ -6,9 +6,9 @@ import { companyKey } from "./sameCompany";
 /**
  * Who a message goes to, and where to go when they don't answer.
  *
- * Every address and number here was read on the company's own page, on the day it says. None ever comes from a model or
- * a web search: complaint sites pass around addresses that are old or false, and people send their order number and
- * their phone number there. A search may only find a page to open (`ownPages`).
+ * Every address and number here was read on the company's own page or on a government's, on the day it says. None ever
+ * comes from a model or a web search: complaint sites pass around addresses that are old or false, and people send their
+ * order number and their phone number there. A search may only find a page to open (`ownPages`).
  */
 
 type Sector = "shop" | "bank" | "insurer" | "airline" | "telecom" | "government" | "other";
@@ -21,12 +21,15 @@ export interface CompanyContact {
   /** Who reads it there. The job and not the person, because people change jobs. */
   reader?: string;
   email?: string;
+  /** For a company that takes complaints by phone. */
   phone?: string;
-  /** Where to call from, or what it costs. */
-  phoneNote?: string;
-  /** Their own page, where the address is from or where the message can be sent. */
+  /** Where the message goes in, when that has a name of its own, such as an app. */
+  place?: string;
+  /** What to do there, in whole sentences. */
+  how?: string;
+  /** Where all of this was read, and where the message can go in when there is no address or number. */
   page: string;
-  /** The day the address or number was seen there. Null when only the link is known, as some sites turn away automatic visits. */
+  /** The day it was read there. Null when only the link is known, because the site turns away automatic visits. */
   checkedOn: string | null;
 }
 
@@ -56,7 +59,7 @@ export const COMPANIES: readonly CompanyContact[] = [
     alsoCalled: ["bharti airtel", "airtel broadband", "airtel xstream", "airtel xstream fiber", "airtel postpaid", "airtel prepaid", "एयरटेल"],
     sector: "telecom",
     phone: "198",
-    phoneNote: "free from your Airtel number",
+    how: "Calling is free from an Airtel mobile. For broadband, call 121 from your landline.",
     page: "https://www.airtel.in/contact-us",
     checkedOn: CHECKED,
   },
@@ -64,7 +67,9 @@ export const COMPANIES: readonly CompanyContact[] = [
     name: "PhonePe",
     alsoCalled: ["phone pe"],
     sector: "bank",
-    phone: "080-68727374",
+    // The page has a number too, but the RBI Ombudsman asks for proof in writing.
+    place: "The PhonePe app",
+    how: "Tap the ? icon on its home screen, pick the topic and paste the message there.",
     page: "https://www.phonepe.com/contact-us/",
     checkedOn: CHECKED,
   },
@@ -72,11 +77,20 @@ export const COMPANIES: readonly CompanyContact[] = [
     name: "Indian Railways",
     alsoCalled: ["indian railway", "railways", "railmadad", "rail madad"],
     sector: "government",
-    phone: "139",
+    place: "Rail Madad",
+    how: "Paste the message into the form there, or call 139. The form takes no commas and no signs such as ₹.",
     page: "https://railmadad.indianrailways.gov.in/",
     checkedOn: CHECKED,
   },
-  { name: "BESCOM", alsoCalled: ["bangalore electricity supply company", "bengaluru electricity supply company"], sector: "other", page: "https://bescom.karnataka.gov.in/", checkedOn: CHECKED },
+  {
+    name: "BESCOM",
+    alsoCalled: ["bangalore electricity supply company", "bengaluru electricity supply company"],
+    sector: "other",
+    phone: "1912",
+    // The state's site for complaints lists the number.
+    page: "https://ipgrs.karnataka.gov.in/",
+    checkedOn: CHECKED,
+  },
   { name: "IndiGo", alsoCalled: ["indigo airlines", "interglobe aviation", "इंडिगो"], sector: "airline", page: "https://www.goindigo.in/contact-us/feedback.html", checkedOn: null },
   { name: "Air India", alsoCalled: ["एयर इंडिया"], sector: "airline", page: "https://www.airindia.com/in/en/contact-us/grievance-resolution.html", checkedOn: null },
   { name: "Flipkart", alsoCalled: ["flipkart internet", "फ्लिपकार्ट"], sector: "shop", page: "https://www.flipkart.com/pages/grievance-redressal-mechanism", checkedOn: null },

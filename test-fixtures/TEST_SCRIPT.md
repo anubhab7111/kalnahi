@@ -60,6 +60,7 @@ All files in `test-fixtures/` are **clearly watermarked synthetic test fixtures*
 ### Pass 5 — Who Gets the Message (2 searches)
 - [ ] Open the Swiggy sample → above its message it says **`support@swiggy.in`**, the page it's from and the day it was checked. **`Open in email`** leaves the address out, because it's a sample.
 - [ ] Write a note of your own about **Swiggy** → now **`Open in email`** fills in the address. Press **`Yes, tick it off`** → under **If they don't answer** the day appears, and **`Put … in my calendar`** gives your calendar a reminder.
+- [ ] Write a note about **Airtel** (broadband is down) → the message is headed **What to say on the phone**, and the black button is **`Call 198`**. Under **If they don't answer** it's a week, and for a wrong bill it's four weeks.
 - [ ] Write a note about **Tata Play** → press **`Find their page`** above the message → in 10 to 20 seconds a link to `tataplay.com`, marked as not checked (`Cowork`).
 - [ ] Write a note about a clinic that you make up → press it again → "found no page that is surely … own". It must not show another clinic.
 

@@ -25,6 +25,7 @@ import { otherSideName } from "@/domain/callScripts";
 import { recipientFor } from "@/domain/contacts";
 import type { SupportedLanguage } from "@/domain/languages";
 import { describeLink, percent } from "@/domain/plainLanguage";
+import { tellingStep } from "@/domain/reminder";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { RequestError, postJson, request } from "@/lib/api";
@@ -170,7 +171,9 @@ export default function TaskPage() {
   const practiceCalls = data.calls.filter((c) => c.outcomeSummary);
   const guided = uiPolicy.density === "guided";
   const due = formatDue(task.dueDate);
-  const sendStep = steps.find((s) => s.stepType === "send_draft" && s.isCompleted !== 1);
+  const contact = recipientFor(task);
+  const byPhone = Boolean(contact?.phone);
+  const sendStep = tellingStep(steps, byPhone);
 
   const sections: Array<{ id: SectionId; tab: string; title: string; body: React.ReactNode }> = [
     {
@@ -205,7 +208,7 @@ export default function TaskPage() {
           {
             id: "message" as const,
             tab: "Message",
-            title: draft.channel === "whatsapp" ? "WhatsApp message to send" : draft.channel === "email" ? "Email to send" : "Letter to send",
+            title: byPhone ? "What to say on the phone" : draft.channel === "whatsapp" ? "WhatsApp message to send" : draft.channel === "email" ? "Email to send" : "Letter to send",
             body: (
               <div className="space-y-10">
                 <DraftEditor
@@ -213,7 +216,7 @@ export default function TaskPage() {
                   draft={draft}
                   taskTitle={task.title}
                   busy={busy}
-                  contact={recipientFor(task)}
+                  contact={contact}
                   sample={isSample(task)}
                   onSave={(body) =>
                     change(async () => {

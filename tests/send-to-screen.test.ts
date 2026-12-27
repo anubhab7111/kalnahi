@@ -48,7 +48,7 @@ const sendTo = (vendorName: string | null, { search = null, looking = false, err
 describe("A company with an address", () => {
   it("shows the address, who reads it, where it's from and when that was checked", () => {
     const html = sendTo("Swiggy");
-    expect(text(html)).toBe("Send to support@swiggy.in The grievance officer at Swiggy reads it. The address is on swiggy.com . KalNahi checked it on 27 December 2026.");
+    expect(text(html)).toBe("Send to support@swiggy.in The grievance officer at Swiggy reads it. This is from swiggy.com , and KalNahi checked it on 27 December 2026.");
     expect(links(html)).toEqual(["https://www.swiggy.com/terms-and-conditions"]);
     expect(buttons(html)).toEqual([]);
   });
@@ -71,6 +71,44 @@ describe("A company with an address", () => {
   });
 });
 
+describe("A company that takes calls", () => {
+  // "Send to 198" would make people text that number.
+  it("says to call, with what its page says about that", () => {
+    expect(text(sendTo("Airtel"))).toBe(
+      "Call 198 Airtel takes complaints by phone. Use the message as your notes. Calling is free from an Airtel mobile. For broadband, call 121 from your landline. This is from airtel.in , and KalNahi checked it on 27 December 2026."
+    );
+    expect(text(sendTo("BESCOM"))).toContain("Call 1912 BESCOM takes complaints by phone. Use the message as your notes.");
+  });
+
+  it("makes the call the thing to do next, and doesn't open a page where nobody can paste a message", () => {
+    const html = editor("Airtel", { channel: "whatsapp" });
+    expect(mainButtons(html)).toEqual(["Call 198"]);
+    expect(links(html)[0]).toBe("tel:198");
+    expect(text(html)).not.toContain("open their page");
+    expect(buttons(html)).toContain("Copy");
+  });
+
+  it("doesn't call anybody about a sample", () => {
+    const html = editor("Airtel", { sample: true });
+    expect(links(html).filter((l) => l.startsWith("tel:"))).toEqual([]);
+    expect(mainButtons(html)).toEqual(["Open in email"]);
+    expect(links(sendTo("Airtel", {}, { sample: true })).filter((l) => l.startsWith("tel:"))).toEqual([]);
+  });
+});
+
+describe("A company that takes messages in its app or on its page", () => {
+  // The RBI Ombudsman asks PhonePe's customers for proof in writing, so the number on the same page is the wrong advice.
+  it("says what to do there", () => {
+    expect(text(sendTo("PhonePe"))).toBe(
+      "Send to The PhonePe app Tap the ? icon on its home screen, pick the topic and paste the message there. This is from phonepe.com , and KalNahi checked it on 27 December 2026."
+    );
+    expect(text(sendTo("Indian Railways"))).toBe(
+      "Send to Rail Madad Paste the message into the form there, or call 139. The form takes no commas and no signs such as ₹. This is from railmadad.indianrailways.gov.in , and KalNahi checked it on 27 December 2026."
+    );
+    for (const company of ["PhonePe", "Indian Railways"]) expect(mainButtons(editor(company)), company).toEqual(["Copy and open their page"]);
+  });
+});
+
 describe("A company without an address", () => {
   it("sends people to its own page, with the message in the clipboard", () => {
     const html = editor("IndiGo");
@@ -79,25 +117,16 @@ describe("A company without an address", () => {
     expect(links(html).filter((l) => l.startsWith("mailto:"))[0]).toMatch(/^mailto:\?subject=/);
   });
 
-  it("doesn't claim to have checked what it couldn't open", () => {
-    const words = text(sendTo("IndiGo"));
-    expect(words).toBe("Send to IndiGo's own page KalNahi has no address for them that it could check. Paste the message on goindigo.in .");
-  });
-
-  // "Send to 198" would make people text that number.
-  it("says to call when the company takes complaints by phone", () => {
-    const html = sendTo("Airtel");
-    expect(links(html)).toContain("tel:198");
-    expect(text(html)).toBe(
-      "Call 198 Airtel takes complaints by phone, free from your Airtel number. Use the message as your notes. The number is on airtel.in . KalNahi checked it on 27 December 2026."
+  it("says so when it couldn't open the page itself", () => {
+    expect(text(sendTo("IndiGo"))).toBe(
+      "Send to IndiGo's own page KalNahi has no address for them, only their page on goindigo.in . It couldn't open that page to check it, so have a look before you write."
     );
-    expect(text(sendTo("PhonePe"))).toContain("PhonePe takes complaints by phone. Use the message as your notes. The number is on phonepe.com .");
   });
 
   it("doesn't put a made-up complaint in front of a real desk", () => {
     expect(text(editor("Apollo Multispeciality Hospital", { sample: true }))).not.toContain("open their page");
-    expect(text(sendTo("Apollo Multispeciality Hospital", {}, { sample: true }))).toBe(
-      "Send to Apollo Hospitals' own page KalNahi has no address for them that it could check, only their page on apollohospitals.com . This is a sample, so please don't send it. Real people read it."
+    expect(text(sendTo("Apollo Multispeciality Hospital", {}, { sample: true }))).toMatch(
+      /have a look before you write\. This is a sample, so please don't write to them or call\. Real people answer there\.$/
     );
   });
 
@@ -139,6 +168,18 @@ describe("A company that KalNahi doesn't know", () => {
     expect(buttons(html)).toEqual([]);
   });
 
+  // Every visitor gets the sample about the Apollo Clinic, and the search finds a real clinic.
+  it("asks people not to write there about a sample", () => {
+    const warning = "This is a sample, so please don't write to them or call. Real people answer there.";
+    const sample = { category: "booking_followup", sample: true };
+    const found: State["search"] = { status: "found", pages: ["https://www.apolloclinic.com/contact-us"], checkedOn: "2026-12-27" };
+    expect(text(sendTo("Apollo Clinic / Dr. Kulkarni", { search: found }, sample))).toContain(warning);
+    expect(text(sendTo("Apollo Clinic / Dr. Kulkarni", { search: found }, { category: "booking_followup" }))).not.toContain("sample");
+    // As long as there is nobody to write to, it would only be in the way.
+    expect(text(sendTo("Apollo Clinic / Dr. Kulkarni", {}, sample))).not.toContain("sample");
+    expect(text(sendTo("Apollo Clinic / Dr. Kulkarni", { search: { status: "nothing", checkedOn: "2026-12-27" } }, sample))).not.toContain("sample");
+  });
+
   it("says when there is nothing, and what to do then", () => {
     expect(text(sendTo("Zyntavora Dental Clinic", { search: { status: "nothing", checkedOn: "2026-12-27" } }))).toBe(
       "Send to Sarvam's AI agent looked on 27 December 2026 and found no page that is surely Zyntavora Dental Clinic's own. Look for a contact on your bill or receipt."
@@ -178,7 +219,7 @@ describe("If they don't answer", () => {
 
   it("counts from the day it was sent, and puts the day in the calendar", () => {
     const html = block("Swiggy", "refund_dispute", "2026-12-27T09:30:00.000Z");
-    expect(text(html)).toContain("Online shops and apps have a month to settle a complaint. You sent it on 27 December. If they haven't answered by 27 January, go here: National Consumer Helpline");
+    expect(text(html)).toContain("Online shops and apps have a month to settle a complaint. You told them on 27 December. If they haven't answered by 27 January, go here: National Consumer Helpline");
     expect(links(html)).toEqual(["tel:1915", "https://consumerhelpline.gov.in/public/", "/api/tasks/tsk_1/reminder"]);
     expect(text(html)).toContain("Put 27 January in my calendar");
   });
@@ -187,7 +228,7 @@ describe("If they don't answer", () => {
   it("counts from the call when that is how they heard of it", () => {
     const html = block("Airtel", "general", "2026-12-27T09:30:00.000Z", "make_call");
     expect(text(html)).toContain(
-      "A phone or internet company has 3 days to repair a fault, 7 days for most other complaints, and 4 weeks for one about a bill. You called them on 27 December. If they haven't answered by 3 January, go here: Airtel's appeal desk"
+      "A phone or internet company has 3 days to repair a fault, 7 days for most other complaints, and 4 weeks for one about a bill. You told them on 27 December. If they haven't answered by 3 January, go here: Airtel's appeal desk"
     );
     expect(text(html)).toContain("Put 3 January in my calendar");
     expect(text(block("HDFC Bank", "refund_dispute", "2026-12-27T09:30:00.000Z", "make_call"))).not.toContain("27 December");
@@ -195,7 +236,7 @@ describe("If they don't answer", () => {
 
   it("calls a week its own advice when no rule says how long", () => {
     expect(text(block("Apollo Hospitals", "health_admin", null))).toContain("Give them a week. After that: National Consumer Helpline");
-    expect(text(block("Apollo Hospitals", "health_admin", "2026-12-27T09:30:00.000Z"))).toContain("If they don't answer You sent it on 27 December. If they haven't answered by 3 January, go here: National Consumer Helpline");
+    expect(text(block("Apollo Hospitals", "health_admin", "2026-12-27T09:30:00.000Z"))).toContain("If they don't answer You told them on 27 December. If they haven't answered by 3 January, go here: National Consumer Helpline");
   });
 
   it("isn't there for a booking, or when KalNahi can't say", () => {

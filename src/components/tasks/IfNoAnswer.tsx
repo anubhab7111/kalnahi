@@ -19,7 +19,7 @@ export function IfNoAnswer({ taskId, task, steps }: IfNoAnswerProps) {
   const due = answerDue(task, steps);
   const wait = [
     next.rule ?? (!due && "Give them a week."),
-    due ? `You ${due.byPhone ? "called them" : "sent it"} on ${formatDay(due.toldOn)}. If they haven't answered by ${formatDay(due.dueOn)}, go here:` : "After that:",
+    due ? `You told them on ${formatDay(due.toldOn)}. If they haven't answered by ${formatDay(due.dueOn)}, go here:` : "After that:",
   ];
   return (
     <section aria-labelledby="no-answer-title">

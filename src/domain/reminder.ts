@@ -17,9 +17,8 @@ interface Step {
 interface AnswerDue {
   company: string;
   next: NextStep;
-  /** The day that the company heard of it, and whether that was on the phone. */
+  /** The day that the company heard of it. */
   toldOn: string;
-  byPhone: boolean;
   dueOn: string;
 }
 
@@ -29,10 +28,15 @@ export function answerDue(task: Complaint, steps: readonly Step[]): AnswerDue | 
   const company = contactFor(task.vendorName)?.name ?? otherSideName(task.vendorName);
   if (!next || !company) return null;
   const told = steps
-    .flatMap(({ stepType, completedAt }) => (completedAt && (stepType === "send_draft" || (stepType === "make_call" && !next.inWriting)) ? [{ stepType, completedAt }] : []))
-    .sort((a, b) => a.completedAt.localeCompare(b.completedAt))[0];
-  if (!told) return null;
-  return { company, next, toldOn: dayAfter(told.completedAt, 0), byPhone: told.stepType === "make_call", dueOn: dayAfter(told.completedAt, next.waitDays) };
+    .flatMap(({ stepType, completedAt }) => (completedAt && (stepType === "send_draft" || (stepType === "make_call" && !next.inWriting)) ? [completedAt] : []))
+    .sort()[0];
+  return told ? { company, next, toldOn: dayAfter(told, 0), dueOn: dayAfter(told, next.waitDays) } : null;
+}
+
+/** The open step that is done once they know. At a company that takes calls, that is the call. */
+export function tellingStep<S extends { stepType: string; isCompleted: number }>(steps: readonly S[], byPhone: boolean): S | undefined {
+  const open = (stepType: string) => steps.find((s) => s.stepType === stepType && s.isCompleted !== 1);
+  return (byPhone ? open("make_call") : undefined) ?? open("send_draft");
 }
 
 const escaped = (text: string) => text.trim().replace(/[\\;,]/g, "\\$&").replace(/\r\n|\r|\n/g, "\\n");

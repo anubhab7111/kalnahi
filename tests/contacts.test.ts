@@ -34,6 +34,20 @@ describe("Companies that KalNahi knows", () => {
   });
 });
 
+describe("What the companies say about their own numbers", () => {
+  it("has the number for complaints, and not the one that costs money", () => {
+    expect(contactFor("Airtel")).toMatchObject({ phone: "198", page: "https://www.airtel.in/contact-us" });
+    expect(contactFor("BESCOM")).toMatchObject({ phone: "1912", page: "https://ipgrs.karnataka.gov.in/" });
+  });
+
+  it("gives no number where the next desk wants to see a letter", () => {
+    for (const company of COMPANIES.filter((c) => c.sector === "bank" || c.sector === "insurer")) {
+      expect(company.phone, company.name).toBeUndefined();
+      expect(company.how ?? "", company.name).not.toMatch(/\bcall\b/i);
+    }
+  });
+});
+
 describe("Every entry of the list", () => {
   const label = (host: string) => host.replace(/^www\./, "").split(".")[0]!;
 
@@ -44,7 +58,9 @@ describe("Every entry of the list", () => {
 
   it.each(COMPANIES.map((c) => [c.name, c] as const))("%s: links to a safe page, and has no address that nobody has seen on it", (_name, company) => {
     expect(new URL(company.page).protocol).toBe("https:");
-    if (company.email || company.phone) expect(company.checkedOn).toMatch(/^2026-\d\d-\d\d$/);
+    if (company.email || company.phone || company.how) expect(company.checkedOn).toMatch(/^2026-\d\d-\d\d$/);
+    // Its own site, by the same rule that the search has to pass, or a government's.
+    if (!new URL(company.page).hostname.endsWith(".gov.in")) expect(ownPages(company.name, [company.page], [company.page])).toEqual([company.page]);
     // An address on somebody else's domain, or on a free one, would be a mistake.
     if (company.email) expect(new URL(company.page).hostname).toContain(label(company.email.split("@")[1]!));
   });

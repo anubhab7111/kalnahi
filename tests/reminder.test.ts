@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerDue, calendarFile, dayAfter } from "@/domain/reminder";
+import { answerDue, calendarFile, dayAfter, tellingStep } from "@/domain/reminder";
 
 /** The day to look again. It has to be right in India, and every calendar has to be able to read it. */
 
@@ -22,21 +22,42 @@ describe("The day that the company heard of it", () => {
   const [monday, thursday] = ["2026-12-28T06:00:00.000Z", "2026-12-31T06:00:00.000Z"];
 
   it("is the day of the message or of the call, whichever came first", () => {
-    expect(due("Airtel", "general", [["make_call", monday]])).toMatchObject({ company: "Airtel", toldOn: "2026-12-28", byPhone: true, dueOn: "2027-01-04" });
-    expect(due("Airtel", "general", [["send_draft", monday]])).toMatchObject({ toldOn: "2026-12-28", byPhone: false });
-    expect(due("Airtel", "general", [["send_draft", thursday], ["make_call", monday]])).toMatchObject({ toldOn: "2026-12-28", byPhone: true });
-    expect(due("Airtel", "general", [["send_draft", monday], ["make_call", thursday]])).toMatchObject({ toldOn: "2026-12-28", byPhone: false });
+    expect(due("Airtel", "general", [["make_call", monday]])).toMatchObject({ company: "Airtel", toldOn: "2026-12-28", dueOn: "2027-01-04" });
+    expect(due("Airtel", "general", [["send_draft", monday]])).toMatchObject({ toldOn: "2026-12-28" });
+    expect(due("Airtel", "general", [["send_draft", thursday], ["make_call", monday]])).toMatchObject({ toldOn: "2026-12-28" });
+    expect(due("Airtel", "general", [["send_draft", monday], ["make_call", thursday]])).toMatchObject({ toldOn: "2026-12-28" });
   });
 
   it("isn't the day of a call where the next desk wants to see a letter", () => {
     for (const company of ["HDFC Bank", "Star Health Insurance"]) {
       expect(due(company, "refund_dispute", [["make_call", monday]]), company).toBeNull();
-      expect(due(company, "refund_dispute", [["make_call", monday], ["send_draft", thursday]]), company).toMatchObject({ toldOn: "2026-12-31", byPhone: false });
+      expect(due(company, "refund_dispute", [["make_call", monday], ["send_draft", thursday]]), company).toMatchObject({ toldOn: "2026-12-31" });
     }
   });
 
   it("isn't there as long as nobody has told them, whatever else is done", () => {
     expect(due("Airtel", "general", [["review_doc", monday], ["send_draft", null], ["make_call", null], ["confirm_outcome", monday], ["reminder", monday]])).toBeNull();
+  });
+});
+
+describe("The step that is done once they know", () => {
+  const step = (stepType: string, isCompleted = 0) => ({ stepType, isCompleted });
+  const [message, call] = [step("send_draft"), step("make_call")];
+
+  it("is the message, and at a company that takes calls it's the call", () => {
+    expect(tellingStep([step("review_doc"), call, message], false)).toBe(message);
+    expect(tellingStep([step("review_doc"), message, call], true)).toBe(call);
+  });
+
+  it("is the message too when the plan has no call left", () => {
+    expect(tellingStep([message], true)).toBe(message);
+    expect(tellingStep([step("make_call", 1), message], true)).toBe(message);
+  });
+
+  it("is never a call that they didn't make", () => {
+    expect(tellingStep([call], false)).toBeUndefined();
+    expect(tellingStep([step("send_draft", 1), call], false)).toBeUndefined();
+    expect(tellingStep([step("review_doc")], true)).toBeUndefined();
   });
 });
 
