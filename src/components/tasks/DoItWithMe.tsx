@@ -41,7 +41,7 @@ export function CompanionBar({ state, title, opens, toSend, companion }: Compani
     []
   );
   return (
-    <section ref={bar} tabIndex={-1} aria-label="KalNahi is with you" className="on-plate rise pointer-events-auto bg-plate text-plate-ink">
+    <section ref={bar} tabIndex={-1} aria-label="KalNahi is with you" className="on-plate rise fixed inset-x-0 bottom-0 z-40 bg-plate text-plate-ink">
       <div className="mx-auto max-w-6xl px-4 pb-5 pt-2 sm:px-6">
         <div className="flex items-center gap-3 sm:gap-5">
           <span className="font-bold">KalNahi</span>

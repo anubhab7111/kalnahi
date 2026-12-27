@@ -205,6 +205,13 @@ export default function TaskPage() {
   const sendStep = tellingStep(steps, byPhone);
   const next = steps.find((s) => s.isCompleted !== 1);
   const job = health?.companion ? companionJob(data) : null;
+  const companion = job && next && !withMe.on && {
+    demo: mockMode === true,
+    onStart() {
+      dismissDiff();
+      withMe.start(job, next);
+    },
+  };
 
   const sections: Array<{ id: SectionId; tab: string; title: string; body: React.ReactNode }> = [
     {
@@ -406,7 +413,7 @@ export default function TaskPage() {
             memory={memoryCard}
             policy={uiPolicy}
             hasDocument={Boolean(doc)}
-            companion={job && next && !withMe.on ? { demo: mockMode === true, onStart: () => withMe.start(job, next) } : null}
+            companion={companion || null}
             onOpen={openSection}
             onDone={(s) => void toggleStep(s)}
             onReplayed={() =>
@@ -492,19 +499,17 @@ export default function TaskPage() {
         )}
       </main>
 
-      {/* Both belong at the bottom, and neither may cover the other. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
-        <AdaptationDiffToast diff={diff} onDismiss={dismissDiff} />
-        {withMe.on && (
-          <CompanionBar
-            state={withMe.on.state}
-            title={withMe.on.step.title}
-            opens={withMe.on.job === "message" || !doc ? "message" : documentNoun(doc.docType)}
-            toSend={withMe.on.job === "message" && !isSample(task)}
-            companion={withMe.companion}
-          />
-        )}
-      </div>
+      {/* Both belong at the bottom, and together they would cover most of a phone. So this one waits. */}
+      <AdaptationDiffToast diff={withMe.on ? null : diff} onDismiss={dismissDiff} />
+      {withMe.on && (
+        <CompanionBar
+          state={withMe.on.state}
+          title={withMe.on.step.title}
+          opens={withMe.on.job === "message" || !doc ? "message" : documentNoun(doc.docType)}
+          toSend={withMe.on.job === "message" && !isSample(task)}
+          companion={withMe.companion}
+        />
+      )}
     </>
   );
 }
