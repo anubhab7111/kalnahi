@@ -1,6 +1,6 @@
+import { CANT_SEARCH } from "@/domain/contacts";
 import type { PrismScores } from "@/domain/firewall";
 import { detectDeterministicRisks } from "@/domain/redactor";
-import { CANT_SEARCH } from "@/lib/dailyLimit";
 import { AppError } from "@/lib/errors";
 import type { SarvamAdapterSuite } from "../types";
 import { agentLine, repLine, scriptedTranslation, ticketFrom } from "./calls";

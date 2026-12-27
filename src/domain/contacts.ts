@@ -1,3 +1,4 @@
+import { whose } from "@/lib/utils";
 import { otherSideName } from "./callScripts";
 import type { TaskCategory } from "./policyEngine";
 import { redactSensitiveText } from "./redactor";
@@ -37,7 +38,7 @@ export const COMPANIES: readonly CompanyContact[] = [
     name: "Swiggy",
     alsoCalled: ["swiggy instamart", "instamart", "bundl technologies", "स्विगी"],
     sector: "shop",
-    reader: "the grievance officer",
+    reader: "grievance officer",
     email: "support@swiggy.in",
     page: "https://www.swiggy.com/terms-and-conditions",
     checkedOn: CHECKED,
@@ -46,7 +47,7 @@ export const COMPANIES: readonly CompanyContact[] = [
     name: "Rapido",
     alsoCalled: ["rapido bike taxi", "roppen transportation", "roppen transportation services"],
     sector: "shop",
-    reader: "the grievance officer",
+    reader: "grievance officer",
     email: "nodalofficer@rapido.bike",
     page: "https://www.rapido.bike/CustomerTerms",
     checkedOn: CHECKED,
@@ -102,6 +103,15 @@ export function contactFor(vendorName: string | null): CompanyContact | null {
   return BY_NAME.get(typed) ?? BY_NAME.get(plain) ?? BY_NAME.get(plain.replace(/ india$/, "")) ?? null;
 }
 
+/** Where the message about this task goes, if KalNahi knows. */
+export function recipientFor(task: { vendorName: string | null; category: string }): CompanyContact | null {
+  // The list is about complaints. Nobody moves an appointment through a grievance officer.
+  return task.category === "booking_followup" ? null : contactFor(task.vendorName);
+}
+
+/** For the demo and for a site without credits alike. */
+export const CANT_SEARCH = "KalNahi can't search the web right now. Look for a contact on your bill, or on the company's own website.";
+
 /** What a search is about. This is all that leaves KalNahi. */
 export interface CompanyQuestion {
   company: string;
@@ -117,10 +127,8 @@ export type CompanySearch =
 /** What KalNahi would have to look up for this task. Null when it knows already, or when there is no company. */
 export function questionAbout(task: { vendorName: string | null; category: string }): CompanyQuestion | null {
   const company = redactSensitiveText((otherSideName(task.vendorName) ?? "").replace(/\s+/g, " ")).slice(0, 80);
-  if (!companyKey(company)) return null;
-  // The list is about complaints. Nobody moves an appointment through a grievance officer.
-  if (task.category === "booking_followup") return { company, purpose: "booking" };
-  return contactFor(company) ? null : { company, purpose: "complaint" };
+  if (!companyKey(company) || recipientFor(task)) return null;
+  return { company, purpose: task.category === "booking_followup" ? "booking" : "complaint" };
 }
 
 export interface NextStep {
@@ -193,7 +201,7 @@ export function nextStepFor(vendorName: string | null, category: TaskCategory): 
   if (!sector) return null;
   const step = NEXT_STEPS[sector];
   const known = sector === "telecom" ? contactFor(vendorName) : null;
-  return known ? { ...step, name: `${known.name}'s appeal desk` } : step;
+  return known ? { ...step, name: `${whose(known.name)} appeal desk` } : step;
 }
 
 /** Words that many companies share, so they don't tell one from another. */
@@ -208,6 +216,9 @@ const COMMON_WORDS = new Set(
 
 /** Nobody's own site is called this. Sites that collect worried customers are. */
 const BAIT = /customer|helpline|helpdesk|tollfree|complain|grievance|contact|support|refund|number/;
+
+/** The company's own, but for other people. A privacy officer only deals with personal data. */
+const NOT_FOR_CUSTOMERS = /(?:^|[/._-])(?:privacy|investors?|careers?|jobs?|press|media|news|newsroom|blog|sellers?|merchants?|partners?|vendors?|suppliers?)(?:$|[/._-])/i;
 
 /** Under these, "company.co.in" is the name and not "co.in". */
 const SHARED_ENDINGS = new Set(["co", "org", "net", "firm", "gen", "ind", "bank", "fin", "ac", "edu", "res"]);
@@ -245,6 +256,7 @@ function isOwnPage(link: URL, company: string): boolean {
   if (link.protocol !== "https:" || link.port) return false;
   // "xn--" stands for letters that can look like others.
   if (link.hostname.includes("xn--")) return false;
+  if (NOT_FOR_CUSTOMERS.test(link.hostname + link.pathname)) return false;
   const government = /\.(?:gov|nic)\.in$/.test(link.hostname);
   return ownLabels(link.hostname).some((label) => (government || !BAIT.test(label)) && carriesName(label, company));
 }

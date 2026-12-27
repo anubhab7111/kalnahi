@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Mail, MessageCircle, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, ExternalLink, Mail, MessageCircle, ThumbsDown, ThumbsUp } from "lucide-react";
 import { button } from "@/components/ui/button";
 import { LanguageSelect } from "@/components/ui/LanguageSelect";
 import { Notice } from "@/components/ui/Notice";
+import type { CompanyContact } from "@/domain/contacts";
 import { LANGUAGE_NAMES, LANGUAGE_TO_BCP47, type SupportedLanguage } from "@/domain/languages";
 import type { Draft } from "./types";
 
@@ -12,20 +13,38 @@ interface DraftEditorProps {
   draft: Draft;
   taskTitle: string;
   busy: boolean;
+  /** Where it goes, if KalNahi knows. */
+  contact: CompanyContact | null;
+  /** A made-up task. Its message must not reach a real desk. */
+  sample: boolean;
   onSave: (body: string) => Promise<void>;
   onRewrite: (language: SupportedLanguage) => Promise<void>;
   onRate: (helpful: boolean) => void;
   /** Present when there is an unfinished "send it" step to tick off. */
   onSent?: () => void;
+  /** What stands above the message: who gets it. */
+  children?: React.ReactNode;
 }
 
 /** Mount with `key={draft.id}` so a new draft starts from its own text. */
-export function DraftEditor({ draft, taskTitle, busy, onSave, onRewrite, onRate, onSent }: DraftEditorProps) {
+export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, onRewrite, onRate, onSent, children }: DraftEditorProps) {
   const [body, setBody] = useState(draft.body);
   const [copied, setCopied] = useState(false);
   const [opened, setOpened] = useState(false);
   const [pendingLanguage, setPendingLanguage] = useState<SupportedLanguage | null>(null);
   const edited = body !== draft.body;
+
+  async function copy() {
+    await navigator.clipboard.writeText(body);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  /** Without an address the message can only go in through the company's own page. */
+  const page = contact && !contact.email && !sample ? contact.page : null;
+  const emailFirst = Boolean(contact?.email) || draft.channel !== "whatsapp";
+  const firstChoice = page ? "page" : emailFirst ? "email" : "whatsapp";
+  const variant = (choice: typeof firstChoice) => (choice === firstChoice ? "primary" : "quiet");
 
   const whatsapp = (
     <a
@@ -34,7 +53,7 @@ export function DraftEditor({ draft, taskTitle, busy, onSave, onRewrite, onRate,
       target="_blank"
       rel="noopener noreferrer"
       onClick={() => setOpened(true)}
-      className={button(draft.channel === "whatsapp" ? "primary" : "quiet")}
+      className={button(variant("whatsapp"))}
     >
       <MessageCircle className="size-5" aria-hidden="true" />
       Open in WhatsApp
@@ -43,9 +62,9 @@ export function DraftEditor({ draft, taskTitle, busy, onSave, onRewrite, onRate,
   const email = (
     <a
       key="email"
-      href={`mailto:?subject=${encodeURIComponent(draft.subject ?? taskTitle)}&body=${encodeURIComponent(body)}`}
+      href={`mailto:${sample ? "" : (contact?.email ?? "")}?subject=${encodeURIComponent(draft.subject ?? taskTitle)}&body=${encodeURIComponent(body)}`}
       onClick={() => setOpened(true)}
-      className={button(draft.channel === "whatsapp" ? "quiet" : "primary")}
+      className={button(variant("email"))}
     >
       <Mail className="size-5" aria-hidden="true" />
       Open in email
@@ -78,6 +97,8 @@ export function DraftEditor({ draft, taskTitle, busy, onSave, onRewrite, onRate,
         </Notice>
       )}
 
+      {children}
+
       {draft.subject && draft.channel !== "whatsapp" && (
         <p>
           <span className="text-ink-2">Subject: </span>
@@ -96,16 +117,23 @@ export function DraftEditor({ draft, taskTitle, busy, onSave, onRewrite, onRate,
       />
 
       <div className="flex flex-wrap gap-3">
-        {draft.channel === "whatsapp" ? [whatsapp, email] : [email, whatsapp]}
-        <button
-          type="button"
-          className={button("quiet")}
-          onClick={async () => {
-            await navigator.clipboard.writeText(body);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          }}
-        >
+        {page && (
+          <a
+            href={page}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => {
+              void copy();
+              setOpened(true);
+            }}
+            className={button("primary")}
+          >
+            <ExternalLink className="size-5" aria-hidden="true" />
+            Copy and open their page
+          </a>
+        )}
+        {emailFirst ? [email, whatsapp] : [whatsapp, email]}
+        <button type="button" className={button("quiet")} onClick={() => void copy()}>
           {copied ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}
           {copied ? "Copied" : "Copy"}
         </button>

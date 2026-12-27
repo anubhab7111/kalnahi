@@ -170,6 +170,18 @@ describe("Links from a web search", () => {
     }
   });
 
+  // The agent picked Tata Play's privacy policy once. The officer named there only deals with personal data.
+  it("leaves out pages of the company that aren't for its customers", () => {
+    const site = "https://www.tataplay.com";
+    const picked = [`${site}/dth/privacy-policy`, `${site}/dth/help`];
+    expect(ownPages("Tata Play", picked, picked)).toEqual([`${site}/dth/help`]);
+    for (const other of [`${site}/investor-relations/queries`, `${site}/careers`, "https://careers.tataplay.com/", "https://seller.tataplay.com/help", `${site}/newsroom/contact`, `${site}/Privacy_Policy.pdf`]) {
+      expect(only("Tata Play", other), other).toEqual([]);
+    }
+    // These only sound like it.
+    for (const fine of [`${site}/newspapers-refund`, `${site}/partnership-complaint-form`]) expect(only("Tata Play", fine), fine).toEqual([fine]);
+  });
+
   it("copes with whatever an agent sends", () => {
     for (const odd of ["", "not a link", "//tataplay.com", "https://", "https://.."]) expect(only("Tata Play", odd)).toEqual([]);
     expect(only("", "https://www.tataplay.com/")).toEqual([]);

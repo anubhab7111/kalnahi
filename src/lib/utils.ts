@@ -19,6 +19,24 @@ export function indiaDay(date: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
 }
 
+/** A calendar day in words: "26 January". */
+export function formatDay(day: string, withYear = false): string {
+  return new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: withYear ? "numeric" : undefined, timeZone: "UTC" });
+}
+
+/** "Swiggy's", but "Apollo Hospitals'". */
+export const whose = (name: string) => `${name}'${/s$/i.test(name) ? "" : "s"}`;
+
+/** "swiggy.com" */
+export function siteOf(page: string): string {
+  return new URL(page).hostname.replace(/^www\./, "");
+}
+
+/** An address short enough to read, but with everything that says whose page it is. */
+export function shortLink(page: string): string {
+  return `${siteOf(page)}${new URL(page).pathname.replace(/\/$/, "")}`;
+}
+
 /** Stored JSON can come from a model, so a bad value becomes the fallback instead of a crash. */
 export function parseJson<T>(json: string | null | undefined, fallback: T): T {
   if (!json) return fallback;

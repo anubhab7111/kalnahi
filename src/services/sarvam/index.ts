@@ -1,4 +1,5 @@
-import { CANT_SEARCH, PAUSED, USED_UP, siteState, takeFromToday } from "@/lib/dailyLimit";
+import { CANT_SEARCH } from "@/domain/contacts";
+import { PAUSED, USED_UP, siteState, takeFromToday } from "@/lib/dailyLimit";
 import { getEnv, type PaidKind } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { createMockSarvamAdapters } from "./mock";

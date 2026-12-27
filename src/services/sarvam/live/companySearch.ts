@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { CANT_SEARCH, noteCreditsGone } from "@/lib/dailyLimit";
+import { CANT_SEARCH } from "@/domain/contacts";
+import { noteCreditsGone } from "@/lib/dailyLimit";
 import { getEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -14,6 +15,7 @@ const DEFINITION = {
   instructions: `You find the web page where a customer in India can write to a company. You get the company's name and whether the customer has a complaint or a booking to change. You get nothing else, and you don't ask.
 Search the web once or twice, then answer.
 Put up to 2 addresses in pages, best first. For a complaint: the company's own page for complaints or its grievance officer, or else its own contact page. For a booking: the company's own contact page.
+Leave out pages for investors, sellers, partners and job seekers, and the privacy policy: its officer only deals with personal data.
 Only pages on the company's own website count. Never a directory, a review or complaint site, a site that lists customer care numbers, a social network or a news article.
 Only use addresses that appeared in your search results. Copy them letter for letter.
 Set found to false and leave pages empty if you don't find the company itself, if several businesses have this name and you can't tell which one is meant, or if it's the name of a private person. A company with a similar name doesn't count.`,

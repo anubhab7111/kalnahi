@@ -16,8 +16,6 @@ const REST_MS = 15 * 60_000;
 
 const STILL_WORKS = "The samples and their practice calls still work.";
 export const PAUSED = `New notes and rewrites are paused, because KalNahi can't use its Sarvam credits right now. ${STILL_WORKS}`;
-/** For the demo and for a site without credits alike. */
-export const CANT_SEARCH = "KalNahi can't search the web right now. Look for a contact on your bill, or on the company's own website.";
 export const USED_UP = {
   notes: `KalNahi has read all the new notes it can for today. Try again tomorrow. ${STILL_WORKS}`,
   messages: "KalNahi has done all the rewrites and second opinions it can for today. Try again tomorrow.",
