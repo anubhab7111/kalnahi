@@ -1,3 +1,4 @@
+import { RUPEES, amountsIn } from "./amountsAloud";
 import { NUMBER, plainDigits } from "./copiedNumbers";
 import type { SupportedLanguage } from "./languages";
 import { findSecret } from "./redactor";
@@ -151,7 +152,7 @@ const numbersIn = (text: string) =>
  * "10:30" out of "10-11:30 AM". People also say 45 thousand and 1.5 lakh.
  */
 export function numbersAreFrom(note: string, message: string): boolean {
-  const real = new Set(numbersIn(message));
+  const real = new Set([...numbersIn(message), ...amountsIn(message).map(String)]);
   return numbersIn(note).every((n) => real.has(n) || [1e3, 1e5, 1e7].some((many) => real.has(String(Math.round(Number(n.replace(":", ".")) * many)))));
 }
 
@@ -183,8 +184,6 @@ export interface NoteRisk {
 const RISK_LIMIT = 0.5;
 export const mayBeSaid = ({ money, risky }: NoteRisk) => money < RISK_LIMIT && risky < RISK_LIMIT;
 
-/** The word for rupees. Saaras writes "₹3250" for "3,250 रुपीज़". */
-const RUPEES = /(?<![\p{L}\p{M}])(?:rs|rupee|rupay|रुप|টাকা|রুপি|ரூபா|ருபீ|రూపా|రూపీ|રૂપિ|રૂપી|ರೂಪಾ|ರುಪೀ|രൂപ|റുപ്പീ|ਰੁਪ|ଟଙ୍କା|ରୁପି)[\p{L}\p{M}]*/giu;
 /** The dot under a letter. 105B writes "प्लीज" for "प्लीज़". */
 const DOT = /[\u093c\u09bc\u0a3c\u0abc\u0b3c]/g;
 
@@ -225,7 +224,6 @@ export function gavePermission(heard: string, language: SupportedLanguage): bool
 
 /** How much of a note has to be there. It was 0.85 or more in all that came out right, and 0.71 when the voice read Hindi as English. */
 const ENOUGH_SAID = 0.78;
-const amountsIn = (text: string) => plainDigits(text).match(/\d{3,}/g) ?? [];
 
 /** Whether the finished note says what it should, going by what Saaras heard: first that it's made by AI, then the note, and no other amount. */
 export function saysTheNote(heard: string, note: string, language: SupportedLanguage): boolean {

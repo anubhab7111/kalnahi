@@ -100,6 +100,13 @@ describe("The numbers in a note that somebody may not be able to read", () => {
     // 105B made this out of "10-11:30 AM" on 27 December 2026.
     ["a time that lies between the two", "10:30 AM"],
   ])("may not be %s", (_, note) => expect(allRight(note)).toBe(false));
+
+  it("may be written out when the message has them short", () => {
+    expect(numbersAreFrom("45,000 रुपये", "Give me my 45k back")).toBe(true);
+    expect(numbersAreFrom("₹1,50,000", "It is ₹1.5 lakh")).toBe(true);
+    expect(numbersAreFrom("₹4,500", "Give me my 45k back")).toBe(false);
+    expect(numbersAreFrom("₹15,000", "It is ₹1.5 lakh")).toBe(false);
+  });
 });
 
 describe("What is never said in a copied voice, whatever the models think", () => {
@@ -288,6 +295,17 @@ describe("Listening to the note before anybody else does", () => {
     // "Twice" may come back as "2 times".
     expect(saysTheNote(`${OPENING.en} Pack B is on the bill 2 times. Please call me at 5.`, "Pack B is on the bill two times. Please call me at five.", "en")).toBe(true);
     expect(saysTheNote(`${heardFirst("hi")} कृपया 1500 रुपये भेज दीजिए।`, "कृपया ₹१,५०० भेज दीजिए।", "hi")).toBe(true);
+  });
+
+  it.each<[SupportedLanguage, string, string, string]>([
+    ["hi", "इनवॉइस 18,450 रुपये में ग़लत है।", "इनवॉइस 18 हजार 450 रुपये में ग़लत है।", "इनवॉइस 18 हजार 540 रुपये में ग़लत है।"],
+    ["hi", "मेरे ₹1.5 लाख इस हफ़्ते वापस कर दीजिए।", "मेरे ₹1,50,000 इस हफ़्ते वापस कर दीजिए।", "मेरे ₹1,05,000 इस हफ़्ते वापस कर दीजिए।"],
+    ["ta", "என் ₹1,05,000 திருப்பித் தாருங்கள்.", "என் 1 லட்சத்து 5 ஆயிரம் ரூபாய் திருப்பித் தாருங்கள்.", "என் 1 லட்சத்து 50 ஆயிரம் ரூபாய் திருப்பித் தாருங்கள்."],
+  ])("goes by the amount in %s too when a part of it is in words: %s", (language, note, heard, wrong) => {
+    expect(saysTheNote(`${heardFirst(language)} ${heard}`, note, language)).toBe(true);
+    expect(namesEveryAmount(heard, note)).toBe(true);
+    expect(saysTheNote(`${heardFirst(language)} ${wrong}`, note, language)).toBe(false);
+    expect(namesEveryAmount(wrong, note)).toBe(false);
   });
 
   // Whoever gets it has to know, so this line isn't one word among many.

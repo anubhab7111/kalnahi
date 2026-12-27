@@ -24,6 +24,8 @@ export function withNumbersFrom(source: string) {
 /** In every Indian script the digits 0 to 9 sit at code points that end in 6 to F. */
 const INDIC_DIGIT = /(?![0-9])\p{Nd}/gu;
 
+/** The same text with ₹४५,००० as ₹45,000. */
+export const latinDigits = (text: string) => text.replace(INDIC_DIGIT, (digit) => String((digit.charCodeAt(0) & 15) - 6));
+
 /** The same text with ₹४५,००० as ₹45000, so that numbers from two scripts can be compared. */
-export const plainDigits = (text: string) =>
-  text.replace(INDIC_DIGIT, (digit) => String((digit.charCodeAt(0) & 15) - 6)).replace(/(?<=\d),(?=\d)/g, "");
+export const plainDigits = (text: string) => latinDigits(text).replace(/(?<=\d),(?=\d)/g, "");

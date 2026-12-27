@@ -43,7 +43,10 @@ export const AMOUNTS_HEARD: Partial<Record<SupportedLanguage, { said: string; he
   hi: { said: "₹1,50,000 और ₹7,350 वापस कर दीजिए।", heard: "₹1,50,000 और ₹7,350 वापस कर दीजिए।" },
 };
 
-/** Two whole notes that went through the app on that day, and what Saaras heard. The third one was said from Latin letters, so it came out as "abhi take nahi mile". */
+/**
+ * Whole notes that went through the app, and what Saaras heard. The third one was said from Latin letters, so it came out as
+ * "abhi take nahi mile". In the last one, on 28 December 2026, the voice read 18,450 as eighteen, four hundred and fifty.
+ */
 export const NOTES_HEARD: ReadonlyArray<{ language: SupportedLanguage; note: string; heard: string; right: boolean }> = [
   {
     language: "kn",
@@ -61,6 +64,12 @@ export const NOTES_HEARD: ReadonlyArray<{ language: SupportedLanguage; note: str
     language: "hi",
     note: "हाय रोहन, ट्रिप के 3,250 रुपीज़ और डिनर के 1,480 रुपीज़ अभी तक नहीं मिले हैं. प्लीज़ संडे तक भेज दो.",
     heard: "ये मेरी आवाज़ है जो कल नहीं ऐप ने एआई से बनाई है। हाय रोहन, ट्रिप की ₹3250 और डिनर की ₹1480 अभी टेक नाहीं माइल है। आर्डन, प्लीज़ संडे टेक भेज दो।",
+    right: false,
+  },
+  {
+    language: "hi",
+    note: "नमस्ते अपोलो बिलिंग टीम, इनवॉइस 18,450 रुपये में कंज़्यूमेबल्स पैक बी 2,200 रुपये दो बार दिख रहा है। प्लीज़ रिवाइज्ड आइटमइज़्ड बिल चेक करके भेज दीजिए। इंश्योरेंस सबमिशन से पहले इसे भेज दीजिए।",
+    heard: "यह मेरी आवाज़ है, जो कल नई ऐप ने एआई से बनाई है। नमस्ते अपोलो बिलिंग टीम, इनवॉइस 18, ₹450 में कंज्यूमेबल्स पैक बी ₹2200, दो बार दिख रहा है। प्लीज़ रिवाइज़्ड आइटमाइज्ड बिल चेक करके भेज दीजिए। इंश्योरेंस सबमिशन से पहले इसे भेज दीजिए।",
     right: false,
   },
 ];

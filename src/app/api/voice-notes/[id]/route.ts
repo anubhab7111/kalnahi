@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { ensureSchema, getDb } from "@/db";
 import { spokenLines } from "@/db/schema";
+import { amountsAloud } from "@/domain/amountsAloud";
 import { LanguageCodeSchema, type SupportedLanguage } from "@/domain/languages";
 import { gavePermission, namesEveryAmount, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { CLIP_RATE, firstWords, fromWav, toWav } from "@/lib/clip";
@@ -16,7 +17,7 @@ const MOST_SECONDS = 28;
 
 const NOT_USABLE = "KalNahi couldn't use this recording. Record the lines once more.";
 const NOT_READ = "KalNahi didn't hear the lines. Read them aloud from the first word to the last, in a quiet place.";
-const NOT_RIGHT = "Your voice didn't come out right. Record the lines once more, close to the phone.";
+const NOT_RIGHT = "Your voice didn't come out right. Record the lines once more, close to the phone, or send the message as text.";
 
 const wav = (samples: Int16Array): Sound => ({ bytes: toWav(samples), mimeType: "audio/wav", seconds: samples.length / CLIP_RATE });
 
@@ -49,8 +50,9 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
 
     const language = note.language as SupportedLanguage;
     const voice = wav(firstWords(recording));
+    const words = amountsAloud(wholeNote(note.text, language), language);
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const sound = await voiceNote.say({ words: wholeNote(note.text, language), language, voice });
+      const sound = await voiceNote.say({ words, language, voice });
       // A copied voice now and then says something else, and the person may not know the language.
       const heard = await voiceNote.hear({ sound, language });
       // If an amount is missing twice, but nothing is wrong, Saaras has written it as a word.

@@ -290,6 +290,8 @@ describe("A message becomes words to say", () => {
 /** Somebody talking for so many seconds. */
 const voice = (seconds: number) => toWav(toSamples(Float32Array.from({ length: CLIP_RATE * seconds }, (_, i) => 0.4 * Math.sin(i / 20))));
 const NOTE_KN = `${OPENING.kn} ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.`;
+/** What the voice gets after the first line. From digits it has read an amount wrong. */
+const SAID_KN = "ನಮಸ್ಕಾರ, 2 ಸಾವಿರದ 200 ರೂಪಾಯಿ ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.";
 
 describe("A recording becomes the note", () => {
   /** A note that is ready to be said, and a clean slate for what is asked after it. */
@@ -318,7 +320,7 @@ describe("A recording becomes the note", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.text()).toBe(`mp3 of "${OPENING.kn}"mp3 of "${NOTE_KN.replace(OPENING.kn, "").trim()}"`);
+    expect(await res.text()).toBe(`mp3 of "${OPENING.kn}"mp3 of "${SAID_KN}"`);
     for (const copy of requests("/voices/clone")) {
       expect(field(copy, "language_code")).toBe("kn-IN");
       expect(field(copy, "output_audio_codec")).toBe("mp3");
@@ -402,7 +404,7 @@ describe("A recording becomes the note", () => {
       hears = [PERMISSION.en, "ಇದು ನನ್ನ ಧ್ವನಿ"];
       const res = await send(id);
       expect(res.status).toBe(422);
-      expect(await problem(res)).toMatch(/^Your voice didn't come out right\./);
+      expect(await problem(res)).toBe("Your voice didn't come out right. Record the lines once more, close to the phone, or send the message as text.");
       expect(times()).toBe(2);
     });
 
