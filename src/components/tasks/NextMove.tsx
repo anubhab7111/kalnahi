@@ -51,8 +51,8 @@ export function NextMove({ taskId, steps, memory, policy, hasDocument, onOpen, o
     <StepAction key="act" step={current} taskId={taskId} hasDocument={hasDocument} size={size} onOpen={onOpen} onDone={onDone} />
   );
   const actionTicksIt = current.stepType === "confirm_outcome" || (current.stepType === "review_doc" && !hasDocument);
-  /** Practising doesn't make the call, so there is always a way to say that it's made. */
-  const canTick = !actionTicksIt && (guided || current.stepType === "make_call");
+  /** Practising doesn't make the call, and seeing the bill doesn't pay it, so there is always a way to say that it's done. */
+  const canTick = !actionTicksIt && (guided || current.stepType === "make_call" || current.stepType === "review_doc");
 
   return (
     <section className="rounded-lg bg-board p-6 sm:p-8" aria-labelledby="next-title">
@@ -129,7 +129,7 @@ function StepAction({
       ) : (
         <button type="button" onClick={() => onDone(step)} className={button("primary", size)}>
           <Check className="size-5" aria-hidden="true" />
-          Yes, that&apos;s right
+          I&apos;ve done this
         </button>
       );
     case "confirm_outcome":
