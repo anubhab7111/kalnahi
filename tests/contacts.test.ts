@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPANIES, contactFor, nextStepFor, ownPages } from "@/domain/contacts";
+import type { TaskCategory } from "@/domain/policyEngine";
 import { APOLLO_RESULTS, INVENTED_CLINIC, INVENTED_CLINIC_RESULTS } from "./fixtures/searchResults";
 
 /** Who a complaint goes to. A wrong address costs somebody their money or their data, so nothing here may be a guess. */
@@ -50,20 +51,32 @@ describe("Every entry of the list", () => {
 });
 
 describe("What to do if they don't answer", () => {
+  const next = (vendorName: string | null, category: TaskCategory, amountInr: number | null = null) => nextStepFor({ vendorName, category, amountInr });
+
   it.each([
-    ["Swiggy", "refund_dispute", "National Consumer Helpline", 30],
+    // The rule says a month. With 31 days, nobody is sent off too early.
+    ["Swiggy", "refund_dispute", "National Consumer Helpline", 31],
     ["HDFC Bank", "refund_dispute", "RBI Ombudsman", 30],
     ["Kotak Mahindra Bank", "general", "RBI Ombudsman", 30],
     ["PhonePe", "refund_dispute", "RBI Ombudsman", 30],
     ["Star Health Insurance", "health_admin", "Bima Bharosa", 15],
     ["SBI Life Insurance", "general", "Bima Bharosa", 15],
-    ["Airtel", "refund_dispute", "Airtel's appeal desk", 28],
-    ["ACT Broadband", "general", "The company's appeal desk", 28],
   ] as const)("%s (%s): %s after %i days, because the rules give them that long", (company, category, name, days) => {
-    const step = nextStepFor(company, category)!;
+    const step = next(company, category)!;
     expect(step.name).toBe(name);
     expect(step.waitDays).toBe(days);
     expect(step.rule).toBeTruthy();
+  });
+
+  // "Airtel broadband 3 din se band hai" got the four weeks that they have for a bill. 105B files such a note under refunds now and then.
+  it("doesn't let a dead line wait as long as a wrong bill", () => {
+    const wrongBill = next("Airtel", "refund_dispute", 798)!;
+    expect(wrongBill).toMatchObject({ name: "Airtel's appeal desk", waitDays: 28 });
+    expect(wrongBill.rule).toBe("A phone or internet company has 3 days to repair a fault, 7 days for most other complaints, and 4 weeks for one about a bill.");
+    expect(next("ACT Broadband", "notice_decoder", 1180)).toMatchObject({ name: "The company's appeal desk", waitDays: 28 });
+    for (const [category, amount] of [["general", null], ["refund_dispute", null], ["general", 999]] as const) {
+      expect(next("Airtel", category, amount), `${category} ${amount}`).toEqual({ ...wrongBill, waitDays: 7 });
+    }
   });
 
   it.each([
@@ -75,26 +88,26 @@ describe("What to do if they don't answer", () => {
     ["Bengaluru Municipal Corporation", "notice_decoder", "CPGRAMS"],
     ["Income Tax Department", "notice_decoder", "CPGRAMS"],
   ] as const)("%s (%s): %s, and it doesn't claim a rule about the wait", (company, category, name) => {
-    const step = nextStepFor(company, category)!;
+    const step = next(company, category)!;
     expect(step.name).toBe(name);
     expect(step.waitDays).toBe(7);
     expect(step.rule).toBeNull();
   });
 
   it("doesn't send anybody to a helpline over a booking", () => {
-    expect(nextStepFor("Apollo Clinic / Dr. Kulkarni", "booking_followup")).toBeNull();
-    expect(nextStepFor("IndiGo", "booking_followup")).toBeNull();
+    expect(next("Apollo Clinic / Dr. Kulkarni", "booking_followup")).toBeNull();
+    expect(next("IndiGo", "booking_followup")).toBeNull();
   });
 
   it("stays quiet when it can't tell what kind of company it is", () => {
-    expect(nextStepFor("Ramesh Kumar", "general")).toBeNull();
-    expect(nextStepFor("Green Park Society", "notice_decoder")).toBeNull();
-    expect(nextStepFor(null, "refund_dispute")).toBeNull();
+    expect(next("Ramesh Kumar", "general")).toBeNull();
+    expect(next("Green Park Society", "notice_decoder")).toBeNull();
+    expect(next(null, "refund_dispute")).toBeNull();
   });
 
   it("isn't fooled by a bank that holds no money", () => {
-    expect(nextStepFor("Red Cross Blood Bank", "health_admin")?.name).toBe("National Consumer Helpline");
-    expect(nextStepFor("Mi Power Bank", "refund_dispute")?.name).toBe("National Consumer Helpline");
+    expect(next("Red Cross Blood Bank", "health_admin")?.name).toBe("National Consumer Helpline");
+    expect(next("Mi Power Bank", "refund_dispute")?.name).toBe("National Consumer Helpline");
   });
 });
 

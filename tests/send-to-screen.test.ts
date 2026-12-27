@@ -165,9 +165,8 @@ describe("A company that KalNahi doesn't know", () => {
 });
 
 describe("If they don't answer", () => {
-  const step = (completedAt: string | null) => [{ stepType: "send_draft", completedAt }];
-  const block = (vendorName: string | null, category: string, completedAt: string | null) =>
-    renderToStaticMarkup(createElement(IfNoAnswer, { taskId: "tsk_1", task: { vendorName, category }, steps: step(completedAt) }));
+  const block = (vendorName: string | null, category: string, completedAt: string | null, stepType = "send_draft") =>
+    renderToStaticMarkup(createElement(IfNoAnswer, { taskId: "tsk_1", task: { vendorName, category, amountInr: null }, steps: [{ stepType, completedAt }] }));
 
   it("says how long they have and where to go then, with no date before the message is out", () => {
     const html = block("HDFC Bank", "refund_dispute", null);
@@ -179,14 +178,24 @@ describe("If they don't answer", () => {
 
   it("counts from the day it was sent, and puts the day in the calendar", () => {
     const html = block("Swiggy", "refund_dispute", "2026-12-27T09:30:00.000Z");
-    expect(text(html)).toContain("Online shops and apps have a month to settle a complaint. You sent it on 27 December, so they have until 26 January. After that: National Consumer Helpline");
+    expect(text(html)).toContain("Online shops and apps have a month to settle a complaint. You sent it on 27 December. If they haven't answered by 27 January, go here: National Consumer Helpline");
     expect(links(html)).toEqual(["tel:1915", "https://consumerhelpline.gov.in/public/", "/api/tasks/tsk_1/reminder"]);
-    expect(text(html)).toContain("Put 26 January in my calendar");
+    expect(text(html)).toContain("Put 27 January in my calendar");
+  });
+
+  // 105B often plans a call. Then there is no message to tick off, and the day never came.
+  it("counts from the call when that is how they heard of it", () => {
+    const html = block("Airtel", "general", "2026-12-27T09:30:00.000Z", "make_call");
+    expect(text(html)).toContain(
+      "A phone or internet company has 3 days to repair a fault, 7 days for most other complaints, and 4 weeks for one about a bill. You called them on 27 December. If they haven't answered by 3 January, go here: Airtel's appeal desk"
+    );
+    expect(text(html)).toContain("Put 3 January in my calendar");
+    expect(text(block("HDFC Bank", "refund_dispute", "2026-12-27T09:30:00.000Z", "make_call"))).not.toContain("27 December");
   });
 
   it("calls a week its own advice when no rule says how long", () => {
     expect(text(block("Apollo Hospitals", "health_admin", null))).toContain("Give them a week. After that: National Consumer Helpline");
-    expect(text(block("Apollo Hospitals", "health_admin", "2026-12-27T09:30:00.000Z"))).toContain("You sent it on 27 December. Give them until 3 January. After that:");
+    expect(text(block("Apollo Hospitals", "health_admin", "2026-12-27T09:30:00.000Z"))).toContain("If they don't answer You sent it on 27 December. If they haven't answered by 3 January, go here: National Consumer Helpline");
   });
 
   it("isn't there for a booking, or when KalNahi can't say", () => {

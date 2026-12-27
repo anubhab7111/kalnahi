@@ -1,6 +1,5 @@
 import { whose } from "@/lib/utils";
 import { otherSideName } from "./callScripts";
-import type { TaskCategory } from "./policyEngine";
 import { redactSensitiveText } from "./redactor";
 import { companyKey } from "./sameCompany";
 
@@ -141,13 +140,16 @@ export interface NextStep {
   waitDays: number;
   /** The rule that gives them so long. Null when the wait is only KalNahi's advice. */
   rule: string | null;
+  /** They only take it up after a written complaint. A call to the company doesn't count. */
+  inWriting?: true;
 }
 
 /** All of it read on the pages of the bodies themselves on 27 December 2026. */
 const HELPLINE = { name: "National Consumer Helpline", about: "It's free, and they pass your complaint on to the company.", page: "https://consumerhelpline.gov.in/public/", phone: "1915" };
 
 const NEXT_STEPS: Record<Sector, NextStep> = {
-  shop: { ...HELPLINE, waitDays: 30, rule: "Online shops and apps have a month to settle a complaint." },
+  // No month is longer than 31 days, so nobody goes there too early.
+  shop: { ...HELPLINE, waitDays: 31, rule: "Online shops and apps have a month to settle a complaint." },
   other: { ...HELPLINE, waitDays: 7, rule: null },
   bank: {
     name: "RBI Ombudsman",
@@ -155,6 +157,7 @@ const NEXT_STEPS: Record<Sector, NextStep> = {
     page: "https://cms.rbi.org.in/",
     waitDays: 30,
     rule: "A bank or a wallet has 30 days to answer.",
+    inWriting: true,
   },
   insurer: {
     name: "Bima Bharosa",
@@ -162,14 +165,15 @@ const NEXT_STEPS: Record<Sector, NextStep> = {
     page: "https://bimabharosa.irdai.gov.in/",
     phone: "155255",
     waitDays: 15,
-    rule: "An insurer has 15 days to settle a complaint.",
+    rule: "An insurer has 15 days to settle a written complaint.",
+    inWriting: true,
   },
   telecom: {
     name: "The company's appeal desk",
     about: "It's free, and you have 30 days to go there. The telecom regulator lists the desk for every company and state.",
     page: "https://www.trai.gov.in/consumer-info/cgr/appellate-authority",
-    waitDays: 28,
-    rule: "A phone or internet company has 4 weeks to settle a complaint about a bill.",
+    waitDays: 7,
+    rule: "A phone or internet company has 3 days to repair a fault, 7 days for most other complaints, and 4 weeks for one about a bill.",
   },
   airline: { name: "AirSewa", about: "It's the aviation ministry's own desk for passengers.", page: "https://airsewa.gov.in/", waitDays: 7, rule: null },
   government: { name: "CPGRAMS", about: "It's the government's own site for complaints about its offices.", page: "https://pgportal.gov.in/", waitDays: 7, rule: null },
@@ -184,7 +188,7 @@ const SECTOR_WORDS: ReadonlyArray<readonly [Sector, RegExp]> = [
   ["government", /\b(?:municipal|municipality|nagar nigam|panchayat|rto|passport|income tax|gst|epfo|uidai|ministry|government)\b/],
 ];
 
-function sectorOf(vendorName: string, category: TaskCategory): Sector | null {
+function sectorOf(vendorName: string, category: string): Sector | null {
   const known = contactFor(vendorName);
   if (known) return known.sector;
   const name = companyKey(vendorName);
@@ -194,14 +198,23 @@ function sectorOf(vendorName: string, category: TaskCategory): Sector | null {
   return category === "refund_dispute" || category === "health_admin" ? "other" : null;
 }
 
+export interface Complaint {
+  vendorName: string | null;
+  category: string;
+  amountInr: number | null;
+}
+
 /** Where to go when they don't answer. Null when KalNahi can't say, and for a booking, which is no complaint. */
-export function nextStepFor(vendorName: string | null, category: TaskCategory): NextStep | null {
+export function nextStepFor({ vendorName, category, amountInr }: Complaint): NextStep | null {
   if (category === "booking_followup" || !vendorName || !companyKey(vendorName)) return null;
   const sector = sectorOf(vendorName, category);
   if (!sector) return null;
   const step = NEXT_STEPS[sector];
-  const known = sector === "telecom" ? contactFor(vendorName) : null;
-  return known ? { ...step, name: `${whose(known.name)} appeal desk` } : step;
+  if (sector !== "telecom") return step;
+  // 105B files a dead line under refunds now and then. Only with an amount is it about a bill.
+  const aboutABill = amountInr !== null && (category === "refund_dispute" || category === "notice_decoder");
+  const known = contactFor(vendorName);
+  return { ...step, waitDays: aboutABill ? 28 : step.waitDays, name: known ? `${whose(known.name)} appeal desk` : step.name };
 }
 
 /** Words that many companies share, so they don't tell one from another. */

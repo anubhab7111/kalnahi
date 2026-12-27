@@ -1,34 +1,32 @@
 import { CalendarPlus } from "lucide-react";
 import { button } from "@/components/ui/button";
-import { nextStepFor } from "@/domain/contacts";
-import type { TaskCategory } from "@/domain/policyEngine";
+import { nextStepFor, type Complaint } from "@/domain/contacts";
 import { answerDue } from "@/domain/reminder";
 import { formatDay, siteOf } from "@/lib/utils";
 
 interface IfNoAnswerProps {
   taskId: string;
-  task: { vendorName: string | null; category: string };
+  task: Complaint;
   steps: ReadonlyArray<{ stepType: string; completedAt: string | null }>;
 }
 
 const link = "inline-flex min-h-11 items-center font-semibold underline decoration-2 underline-offset-4 hover:decoration-board-deep";
 
-/** How long the company has, and the official place to go to after that. The day itself appears once the message is out. */
+/** How long the company has, and the official place to go to after that. The day itself appears once the company knows. */
 export function IfNoAnswer({ taskId, task, steps }: IfNoAnswerProps) {
-  const next = nextStepFor(task.vendorName, task.category as TaskCategory);
+  const next = nextStepFor(task);
   if (!next) return null;
   const due = answerDue(task, steps);
   const wait = [
-    next.rule,
-    due && `You sent it on ${formatDay(due.sentOn)}${next.rule ? `, so they have until ${formatDay(due.dueOn)}` : ""}.`,
-    !next.rule && (due ? `Give them until ${formatDay(due.dueOn)}.` : "Give them a week."),
+    next.rule ?? (!due && "Give them a week."),
+    due ? `You ${due.byPhone ? "called them" : "sent it"} on ${formatDay(due.toldOn)}. If they haven't answered by ${formatDay(due.dueOn)}, go here:` : "After that:",
   ];
   return (
     <section aria-labelledby="no-answer-title">
       <h3 id="no-answer-title" className="text-xl">
         If they don&apos;t answer
       </h3>
-      <p className="mt-1 max-w-prose">{wait.filter(Boolean).join(" ")} After that:</p>
+      <p className="mt-1 max-w-prose">{wait.filter(Boolean).join(" ")}</p>
       <div className="mt-3 border-l-8 border-t-8 border-ink pl-4 pt-3">
         <p className="text-lg font-bold">{next.name}</p>
         <p className="max-w-prose text-ink-2">{next.about}</p>

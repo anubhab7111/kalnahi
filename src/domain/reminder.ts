@@ -1,7 +1,6 @@
 import { indiaDay } from "@/lib/utils";
 import { otherSideName } from "./callScripts";
-import { contactFor, nextStepFor, type NextStep } from "./contacts";
-import type { TaskCategory } from "./policyEngine";
+import { contactFor, nextStepFor, type Complaint, type NextStep } from "./contacts";
 
 const DAY_MS = 86_400_000;
 
@@ -10,21 +9,30 @@ export function dayAfter(iso: string, days: number): string {
   return indiaDay(new Date(Date.parse(iso) + days * DAY_MS));
 }
 
-interface SentTask {
-  vendorName: string | null;
-  category: string;
-}
 interface Step {
   stepType: string;
   completedAt: string | null;
 }
 
-/** Once the message is out: who should have answered by which day, and where to go if they didn't. */
-export function answerDue(task: SentTask, steps: readonly Step[]): { company: string; next: NextStep; sentOn: string; dueOn: string } | null {
-  const next = nextStepFor(task.vendorName, task.category as TaskCategory);
+interface AnswerDue {
+  company: string;
+  next: NextStep;
+  /** The day that the company heard of it, and whether that was on the phone. */
+  toldOn: string;
+  byPhone: boolean;
+  dueOn: string;
+}
+
+/** Once the company has the message or the call: by which day it should have answered, and where to go if it didn't. */
+export function answerDue(task: Complaint, steps: readonly Step[]): AnswerDue | null {
+  const next = nextStepFor(task);
   const company = contactFor(task.vendorName)?.name ?? otherSideName(task.vendorName);
-  const sentAt = steps.find((step) => step.stepType === "send_draft" && step.completedAt)?.completedAt;
-  return next && company && sentAt ? { company, next, sentOn: dayAfter(sentAt, 0), dueOn: dayAfter(sentAt, next.waitDays) } : null;
+  if (!next || !company) return null;
+  const told = steps
+    .flatMap(({ stepType, completedAt }) => (completedAt && (stepType === "send_draft" || (stepType === "make_call" && !next.inWriting)) ? [{ stepType, completedAt }] : []))
+    .sort((a, b) => a.completedAt.localeCompare(b.completedAt))[0];
+  if (!told) return null;
+  return { company, next, toldOn: dayAfter(told.completedAt, 0), byPhone: told.stepType === "make_call", dueOn: dayAfter(told.completedAt, next.waitDays) };
 }
 
 const escaped = (text: string) => text.trim().replace(/[\\;,]/g, "\\$&").replace(/\r\n|\r|\n/g, "\\n");
