@@ -221,20 +221,52 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     throw new AppError("SARVAM_UPSTREAM_ERROR", input.problem, 502, true);
   }
 
+  /**
+   * Whether the person already turned to the company about this task. While it writes, 105B takes "I have to call them"
+   * for "I called them", and told not to, it also drops the calls that were made. Prism keeps the two apart.
+   * Without an answer it's a no: a message that leaves out a call is better than one that makes one up.
+   */
+  async function alreadyContacted(taskTitle: string, vendorName: string | null, note: string): Promise<boolean> {
+    const res = await sarvamFetch<PrismResponse>(
+      "/v2/systemone",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "sarvam-prism",
+          state: `Task: ${taskTitle} | Company or office: ${vendorName ?? "not named"} | Note: ${note}`,
+          questions: {
+            contacted: {
+              type: "noul",
+              instructions:
+                "Does the note say that the person already contacted the company or office of this task, by phone, in writing or in person, or made a request or complaint there? What they only plan to do doesn't count.",
+            },
+          },
+        }),
+      },
+      { timeoutMs: 4000 }
+    ).catch(() => null);
+    return (res?.answers?.contacted?.noul ?? 0) > 0.6;
+  }
+
   /** A first message for a task, from the person's note. */
   async function writeMessage(
     { language, simplicityPref, contextSummary, ...facts }: Omit<DraftGenerationInput, "currentMessage">,
     problem: string
   ) {
+    const note = contextSummary.slice(0, 800);
+    const noCallsYet = (await alreadyContacted(facts.taskTitle, facts.vendorName, note))
+      ? ""
+      : " This message is the first that they hear of it, so it says nothing about calls, visits or other messages. The ones in contextSummary are only planned.";
     return askForJson({
       system: [
         "You write clear, respectful, effective messages for a person in India, to the company, office or person who can solve their problem.",
-        "The person sends it in their own name, so \"I\" is the person and \"you\" is whoever gets it. Write only about taskTitle, even if contextSummary mentions other problems.",
+        "The person sends it in their own name, so \"I\" is the person and \"you\" is whoever gets it. Write only about taskTitle, even if contextSummary mentions other problems." + noCallsYet,
         "NEVER include OTPs, PINs, Aadhaar, or card numbers.",
         `Write it in ${languageForPrompt(language)}. It is sent as it is: use only what you are told, and never write a blank in brackets such as [Your Name].`,
         'Return STRICT JSON ONLY: { "subject": "string or null", "body": "string" }',
       ].join("\n"),
-      user: JSON.stringify({ ...facts, keepVerySimple: simplicityPref >= 0.65, contextSummary: contextSummary.slice(0, 800) }),
+      user: JSON.stringify({ ...facts, keepVerySimple: simplicityPref >= 0.65, contextSummary: note }),
       shape: MESSAGE,
       problem,
     });

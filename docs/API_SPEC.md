@@ -54,7 +54,7 @@ Accepts `multipart/form-data` OR `application/json`:
 **Server Pipeline:**
 1. If `audio` → `SpeechAdapter.transcribe()` (`Saaras`)
 2. If `file` → `DocumentAdapter.parseAndExtract()` (`Document AI`)
-3. `LlmAdapter.decomposeTasks()` (`Sarvam 105B`) splits **1..N intersecting tasks** + links + steps + draft
+3. `LlmAdapter.decomposeTasks()` (`Sarvam 105B`) splits **1..N intersecting tasks** + links + steps + draft. If a task needs a draft and has none, `Prism` says whether the person already contacted the company, and 105B writes the draft on its own
 4. `DecisionAdapter.scoreTaskStakes()` (`Sarvam Prism`) scores urgency, risk & stakes
 5. `Mayura` (`TranslateAdapter`) produces plain-language summary in adapted language
 6. Updates `memory_cards` + logs implicit `language_switched` / `voice_intake` adaptation signal
