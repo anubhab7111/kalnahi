@@ -110,6 +110,35 @@ describe("A day's share for the whole site", () => {
     vi.stubEnv("DAILY_LIMIT_VOICES", "0");
     expect(await takeFromToday("voices")).toBe(false);
   });
+
+  // A line may cost ₹10.50, much more than anything else here.
+  it("gives the live voice twelve lines a day, unless somebody sets it differently", async () => {
+    const taken = async () => (await Promise.all(Array.from({ length: 20 }, () => takeFromToday("companions")))).filter(Boolean).length;
+    expect(await taken()).toBe(12);
+    await getDb().delete(dailyUsage);
+    vi.stubEnv("DAILY_LIMIT_COMPANIONS", "2");
+    expect(await taken()).toBe(2);
+  });
+});
+
+describe("Whether there is a voice to do it with", () => {
+  const VOICE = { VOICE_AGENT_API_KEY: "voice-key", VOICE_AGENT_APP_ID: "kalnahi-app", ORG_ID: "org", WORKSPACE_ID: "ws" };
+  const offered = async () => (await read<{ companion: boolean }>(await health())).companion;
+
+  it("is no until all four settings are there", async () => {
+    for (const name of Object.keys(VOICE)) vi.stubEnv(name, "");
+    expect(await offered()).toBe(false);
+    for (const [name, value] of Object.entries(VOICE)) vi.stubEnv(name, value);
+    expect(await offered()).toBe(true);
+    vi.stubEnv("WORKSPACE_ID", " ");
+    expect(await offered()).toBe(false);
+  });
+
+  it("is yes in the demo, where the buttons answer", async () => {
+    for (const name of Object.keys(VOICE)) vi.stubEnv(name, "");
+    vi.stubEnv("MOCK_MODE", "true");
+    expect(await offered()).toBe(true);
+  });
 });
 
 describe("When the day's share is used up", () => {
@@ -163,7 +192,7 @@ describe("When the day's share is used up", () => {
 
   it("doesn't change the demo, which costs nothing", async () => {
     vi.stubEnv("MOCK_MODE", "true");
-    for (const kind of ["NOTES", "MESSAGES", "CALLS", "VOICES"]) vi.stubEnv(`DAILY_LIMIT_${kind}`, "0");
+    for (const kind of ["NOTES", "MESSAGES", "CALLS", "VOICES", "COMPANIONS"]) vi.stubEnv(`DAILY_LIMIT_${kind}`, "0");
     const { task } = await visit();
     expect((await intake(json("POST", { text: "Amazon ka refund nahi aaya" }))).status).toBe(201);
     expect((await rewriteMessage(json("POST", { channel: "email", language: "en" }), params({ id: task.id }))).status).toBe(201);

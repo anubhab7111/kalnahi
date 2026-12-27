@@ -6,10 +6,14 @@ import { getEnv } from "@/lib/env";
 export async function GET() {
   try {
     await ensureSchema();
+    const { isLiveSarvamConfigured, voiceAgent } = getEnv();
+    const { scripted } = await siteState();
     return NextResponse.json({
       ok: true,
-      mockMode: (await siteState()).scripted,
-      liveKeyConfigured: getEnv().isLiveSarvamConfigured,
+      mockMode: scripted,
+      /** Whether "Do it with me" is there: with a live voice, or with the script. */
+      companion: scripted || voiceAgent !== null,
+      liveKeyConfigured: isLiveSarvamConfigured,
       dbReady: true,
       version: "0.1.0",
     });

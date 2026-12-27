@@ -201,5 +201,11 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
       answer: async () => null,
       forget: async () => undefined,
     },
+
+    /** A script can't hold a conversation. In the demo the buttons answer. */
+    companion: {
+      open: async () => null,
+      hear: async () => ({ done: 0, later: 0 }),
+    },
   };
 }

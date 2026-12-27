@@ -10,8 +10,10 @@ import { ownWords } from "../ownWords";
 import { withStepToSend } from "./sendStep";
 import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type ParsedDocumentResult, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
+import { companion } from "./companion";
 import { companySearch } from "./companySearch";
 import { documentText, type DocAiResults } from "./documentText";
+import { askPrism, type PrismResponse } from "./prism";
 import { sarvamFetch } from "./request";
 import { streamVoice } from "./voice";
 
@@ -39,20 +41,6 @@ function extractJsonObject(raw: string): string {
 interface ChatCompletionResponse {
   choices?: Array<{ finish_reason?: string; message?: { content?: string | null } }>;
   usage?: { completion_tokens_details?: { reasoning_tokens?: number } };
-}
-
-interface PrismResponse {
-  answers?: Record<
-    string,
-    {
-      noul?: number;
-      choice?: string;
-      score?: string;
-      expected_level?: number;
-      confidence?: number;
-      probabilities?: Record<string, number>;
-    }
-  >;
 }
 
 interface DocAiJobResponse {
@@ -158,21 +146,6 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       }
     }
     throw new AppError("SARVAM_UPSTREAM_ERROR", input.problem, 502, true);
-  }
-
-  /**
-   * Puts yes-or-no questions to Prism, and gives a score from 0 to 1 for each. Without an answer it's NaN, which is
-   * neither above nor below any limit. The answers only help 105B, so nobody waits long for them.
-   */
-  async function askPrism<Q extends string>(state: string, questions: Record<Q, string>): Promise<Record<Q, number>> {
-    const names = Object.keys(questions) as Q[];
-    const body = { model: "sarvam-prism", state, questions: Object.fromEntries(names.map((name) => [name, { type: "noul", instructions: questions[name] }])) };
-    const res = await sarvamFetch<PrismResponse>(
-      "/v2/systemone",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-      { timeoutMs: 4000 }
-    ).catch(() => null);
-    return Object.fromEntries(names.map((name) => [name, res?.answers?.[name]?.noul ?? NaN])) as Record<Q, number>;
   }
 
   /**
@@ -791,5 +764,6 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     },
 
     companySearch,
+    companion,
   };
 }
