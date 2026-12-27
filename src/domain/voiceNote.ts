@@ -228,7 +228,7 @@ const ENOUGH_SAID = 0.78;
 /** Whether the finished note says what it should, going by what Saaras heard: first that it's made by AI, then the note, and no other amount. */
 export function saysTheNote(heard: string, note: string, language: SupportedLanguage): boolean {
   const amounts = new Set(amountsIn(note));
-  return beginsWith(OPENING[language], heard, ENOUGH_SAID) && isThere(note, heard, ENOUGH_SAID) && amountsIn(heard).every((amount) => amounts.has(amount));
+  return beginsWith(OPENING[language], heard, ENOUGH_SAID) && isThere(note, heard, ENOUGH_SAID) && amountsIn(heard, true).every((amount) => amounts.has(amount));
 }
 
 /** Whether every amount was heard. In all tests Saaras wrote them as digits, 21 amounts in ten languages. */

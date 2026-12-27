@@ -77,15 +77,20 @@ export function amountsAloud(text: string, language: SupportedLanguage): string 
   }
 }
 
-/** Every amount from 100, as a number without its paise, however it is written: 18,450, १८,४५०, 18 हज़ार 450, 1.5 लाख or 45k. */
-export function amountsIn(text: string): number[] {
+/**
+ * Every amount from 100, as a number without its paise, however it is written: 18,450, १८,४५०, 18 हज़ार 450, 1.5 लाख or 45k.
+ * "अठारह हज़ार" is read as 1000, so whoever looks for a wrong amount wants only those with digits.
+ */
+export function amountsIn(text: string, onlyWithDigits = false): number[] {
   const found: number[] = [];
   let sum = 0;
   let count: number | null = null;
+  let digits = false;
   const end = () => {
     // 4.35 lakh is 434999.99999999994 here.
-    found.push(Math.floor(Math.round((sum + (count ?? 0)) * 100) / 100));
+    if (digits || !onlyWithDigits) found.push(Math.floor(Math.round((sum + (count ?? 0)) * 100) / 100));
     sum = 0;
+    digits = false;
   };
   for (const token of plainDigits(text).normalize("NFC").toLowerCase().match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[.।?!]/gu) ?? []) {
     const worth = WORTH.find(([word]) => word.test(token))?.[1] ?? (count === null ? undefined : SHORT[token]);
@@ -97,6 +102,7 @@ export function amountsIn(text: string): number[] {
     const number = /^\d/.test(token) ? Number(token) : null;
     if (number === null || count !== null) end();
     count = number;
+    digits ||= number !== null;
   }
   end();
   return found.filter((amount) => amount >= 100);

@@ -308,6 +308,20 @@ describe("Listening to the note before anybody else does", () => {
     expect(namesEveryAmount(wrong, note)).toBe(false);
   });
 
+  // The first is what Saaras wrote for a copied voice when it was asked for every word as spoken. Nobody can check such an
+  // amount here, but it isn't another one either, so the second try goes through.
+  it.each<[SupportedLanguage, string, string]>([
+    [
+      "hi",
+      "नमस्ते अपोलो बिलिंग टीम, इनवॉइस 18,450 रुपये में कंज़्यूमेबल्स पैक बी 2,200 रुपये दो बार दिख रहा है।",
+      "नमस्ते अपोलो बिलिंग टीम इनवॉइस अठारह हज़ार चार सौ पचास रुपये में कंज़्यूमेबल्स पैक बी दो हज़ार दो सौ रुपये दो बार दिख रहा है।",
+    ],
+    ["ta", "வணக்கம் சார், என்னோட 18,450 ரூபாய் திருப்பிக் குடுங்க.", "வணக்கம் சார், என்னோட பதினெட்டு ஆயிரத்து நானூற்று ஐம்பது ரூபாய் திருப்பிக் குடுங்க."],
+  ])("counts an amount as missing, not as wrong, when all of it is in words, in %s", (language, note, heard) => {
+    expect(saysTheNote(`${heardFirst(language)} ${heard}`, note, language)).toBe(true);
+    expect(namesEveryAmount(heard, note)).toBe(false);
+  });
+
   // Whoever gets it has to know, so this line isn't one word among many.
   it.each(SUPPORTED_LANGUAGE_CODES)("notices in %s when it doesn't begin by saying that it's made by AI", (language) => {
     for (const [l, note] of MAY_BE_SAID) {

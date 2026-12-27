@@ -390,10 +390,10 @@ describe("A recording becomes the note", () => {
       expect(times()).toBe(2);
     });
 
-    // Saaras has written every amount as digits so far. Nobody should be stuck if it writes one as a word.
-    it("but takes it when only the amount is missing, and again the second time", async () => {
+    // Saaras has written every amount as digits so far. Nobody should be stuck if it writes one in words.
+    it("but takes it the second time when only the digits are missing", async () => {
       const id = await noteToSay();
-      hears = [PERMISSION.en, NOTE_KN.replace("₹2,200 ", "")];
+      hears = [PERMISSION.en, NOTE_KN.replace("₹2,200", "ಎರಡು ಸಾವಿರದ ಇನ್ನೂರು ರೂಪಾಯಿ")];
       expect((await send(id)).status).toBe(200);
       expect(times()).toBe(2);
     });
