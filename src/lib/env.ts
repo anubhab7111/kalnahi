@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** What costs Sarvam credits. Each has its own share of the day, so that one can't use up the others. */
-export type PaidKind = "notes" | "messages" | "calls" | "voices" | "searches";
+export type PaidKind = "notes" | "messages" | "calls" | "voices" | "searches" | "voiceNotes";
 
 const dailyLimit = (usual: number) => z.coerce.number().int().min(0).optional().default(usual);
 
@@ -25,6 +25,7 @@ const EnvSchema = z.object({
   DAILY_LIMIT_CALLS: dailyLimit(300),
   DAILY_LIMIT_VOICES: dailyLimit(300),
   DAILY_LIMIT_SEARCHES: dailyLimit(30),
+  DAILY_LIMIT_VOICE_NOTES: dailyLimit(40),
 });
 
 export type AppEnv = z.infer<typeof EnvSchema> & {
@@ -53,6 +54,7 @@ export function getEnv(): AppEnv {
     DAILY_LIMIT_CALLS: process.env.DAILY_LIMIT_CALLS,
     DAILY_LIMIT_VOICES: process.env.DAILY_LIMIT_VOICES,
     DAILY_LIMIT_SEARCHES: process.env.DAILY_LIMIT_SEARCHES,
+    DAILY_LIMIT_VOICE_NOTES: process.env.DAILY_LIMIT_VOICE_NOTES,
   });
 
   if (!parsed.success) {
@@ -74,6 +76,7 @@ export function getEnv(): AppEnv {
       calls: data.DAILY_LIMIT_CALLS,
       voices: data.DAILY_LIMIT_VOICES,
       searches: data.DAILY_LIMIT_SEARCHES,
+      voiceNotes: data.DAILY_LIMIT_VOICE_NOTES,
     },
   };
 

@@ -1,0 +1,398 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { and, eq, like } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DELETE as eraseEverything } from "@/app/api/session/route";
+import { POST as loadSamples } from "@/app/api/session/seed/route";
+import { POST as speak } from "@/app/api/tasks/[id]/speak/route";
+import { POST as writeNote } from "@/app/api/tasks/[id]/voice-note/route";
+import { POST as makeNote } from "@/app/api/voice-notes/[id]/route";
+import { ensureSchema, getDb } from "@/db";
+import { dailyUsage, spokenLines, tasks } from "@/db/schema";
+import type { SupportedLanguage } from "@/domain/languages";
+import { OPENING, PERMISSION } from "@/domain/voiceNote";
+import type { SpokenLine } from "@/lib/audio";
+import { CLIP_RATE, fromWav, toSamples, toWav } from "@/lib/clip";
+import { siteState } from "@/lib/dailyLimit";
+import { SESSION_COOKIE_NAME } from "@/lib/session";
+
+/** From the message in the box to a note in the person's voice: a real database and the real routes. Only Sarvam is replaced. */
+
+const folder = mkdtempSync(path.join(tmpdir(), "kalnahi-note-"));
+let cookie: string | undefined;
+
+interface Asked {
+  path: string;
+  json: { messages?: Array<{ role: string; content: string }>; state?: string };
+  form: FormData | null;
+}
+let asked: Asked[] = [];
+/** At the end of an answer: 105B had no room to finish it. */
+const CUT = "…";
+/** What 105B writes and what Saaras hears, one answer after the other. The last one stays. */
+let writes: string[];
+let hears: string[];
+/** Prism's two scores for a text. Null when it doesn't answer. */
+let risk: (state: string) => { money: number; risky: number } | null;
+let copies: () => Response;
+
+const next = (answers: string[]) => (answers.length > 1 ? answers.shift()! : (answers[0] ?? ""));
+const sound = (text: string, seconds: number) => Response.json({ audio_b64: Buffer.from(text).toString("base64"), audio_duration: seconds });
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === SESSION_COOKIE_NAME && cookie ? { value: cookie } : undefined) }) }));
+
+beforeEach(async () => {
+  cookie = undefined;
+  asked = [];
+  writes = ["ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.", "Hello, ₹2,200 is there twice. Please correct it."];
+  hears = [];
+  risk = () => ({ money: 0.03, risky: 0.03 });
+  copies = () => sound("mp3 of the note", 12);
+  vi.stubEnv("DATABASE_URL", `file:${path.join(folder, "test.db")}`);
+  vi.stubEnv("MOCK_MODE", "false");
+  vi.stubEnv("SARVAM_API_KEY", "test-key");
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url);
+    const form = init.body instanceof FormData ? init.body : null;
+    const json = typeof init.body === "string" ? (JSON.parse(init.body) as Asked["json"]) : {};
+    asked.push({ path: pathname, json, form });
+    if (pathname === "/voices/clone") return copies();
+    if (pathname === "/speech-to-text") return Response.json({ transcript: next(hears) });
+    if (pathname === "/v2/systemone") {
+      const scores = risk(json.state ?? "");
+      return scores ? Response.json({ answers: { money: { noul: scores.money }, risky: { noul: scores.risky } } }) : new Response("{}", { status: 500 });
+    }
+    const content = next(writes);
+    return Response.json({ choices: [{ finish_reason: content.endsWith(CUT) ? "length" : "stop", message: { content } }] });
+  });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  await ensureSchema();
+  await getDb().delete(dailyUsage);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const post = (body: unknown) => new Request("http://localhost/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const requests = (to: string) => asked.filter((a) => a.path === to);
+const problem = async (res: Response) => ((await res.json()) as { error: { message: string } }).error.message;
+const notes = () => getDb().select().from(spokenLines).where(like(spokenLines.id, "note_%"));
+
+/** A first visit with the samples. Gives the task about the Apollo bill, whose message goes out on WhatsApp. */
+async function visit() {
+  cookie = undefined;
+  const res = await loadSamples();
+  cookie = decodeURIComponent(res.headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!);
+  const [task] = await getDb()
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.sessionId, cookie.split(".")[0]!), like(tasks.vendorName, "Apollo Multi%")));
+  return task!;
+}
+
+const BILL = "Namaste Apollo Billing Team, invoice INV-AP-88214 (₹18,450) mein Consumables Pack B (₹2,200) do baar dikh raha hai. Please bill theek kar dijiye. Phone par OTP share nahi hoga.";
+interface Words {
+  message?: string;
+  language?: SupportedLanguage;
+  speaks?: SupportedLanguage;
+  speaker?: "woman" | "man" | null;
+}
+const write = (taskId: string, { message = BILL, language = "kn", speaks = "en", speaker = null }: Words = {}) => writeNote(post({ message, language, speaks, speaker }), params(taskId));
+
+describe("A message becomes words to say", () => {
+  it("gives the words, what they mean, and what stays in the message", async () => {
+    const task = await visit();
+    const before = (await notes()).length;
+    const res = await write(task.id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: expect.stringMatching(/^note_/) as string,
+      words: "ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.",
+      meaning: "Hello, ₹2,200 is there twice. Please correct it.",
+      leftOut: ["INV-AP-88214"],
+    });
+    expect((await notes()).slice(before)).toEqual([expect.objectContaining({ sessionId: task.sessionId, language: "kn", text: "ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ." })]);
+  });
+
+  it("doesn't show 105B the codes, and names the script to write in", async () => {
+    await write((await visit()).id);
+    const [wrote, translated] = requests("/v2/chat/completions").map((a) => a.json.messages!);
+    expect(wrote![1]!.content).toContain("Consumables Pack B (₹2,200)");
+    expect(wrote![1]!.content).not.toMatch(/OTP|88214/);
+    expect(wrote![0]!.content).toContain("Kannada, in Kannada script");
+    expect(translated![0]!.content).toContain("simple English");
+    expect(translated![1]!.content).toBe("ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.");
+  });
+
+  it("knows the task's own number, also when it's only digits", async () => {
+    const { id } = await visit();
+    await getDb().update(tasks).set({ referenceId: "88214" }).where(eq(tasks.id, id));
+    const res = await write(id, { message: "Complaint 88214 is still open. Pack B (₹2,200) is there twice." });
+    expect(await res.json()).toMatchObject({ leftOut: ["88214"] });
+  });
+
+  it("doesn't translate it for somebody who speaks the language", async () => {
+    writes = ["Namaste, Pack B do baar hai. Please theek kar dijiye."];
+    const res = await write((await visit()).id, { language: "hinglish", speaks: "hinglish" });
+    expect(await res.json()).toMatchObject({ meaning: null });
+    expect(requests("/v2/chat/completions")).toHaveLength(1);
+  });
+
+  // In Hindi "I waited" is another word for a woman than for a man. In Kannada it's the same.
+  it("tells 105B who is speaking, where the verbs show it", async () => {
+    const { id } = await visit();
+    const told = async (language: SupportedLanguage, speaker: Words["speaker"]) => {
+      asked = [];
+      writes = ["Namaste, please bill theek kar dijiye."];
+      await write(id, { language, speaks: language, speaker });
+      return requests("/v2/chat/completions")[0]!.json.messages![0]!.content;
+    };
+    expect(await told("hi", "woman")).toContain("The person is a woman");
+    expect(await told("hinglish", "man")).toContain("The person is a man");
+    expect(await told("mr", null)).toContain("You don't know whether the person is a man or a woman");
+    expect(await told("kn", "woman")).not.toMatch(/\bwoman\b/);
+  });
+
+  describe("when 105B gets it wrong", () => {
+    it.each([
+      ["a number that isn't in the message", "ನಮಸ್ಕಾರ, ₹22,000 ಎರಡು ಬಾರಿ ಇದೆ."],
+      ["a code", "Please tell me the OTP."],
+      ["nothing", " "],
+      ["half an answer", `ನಮಸ್ಕಾರ, ₹2,200${CUT}`],
+      ["far too much", "ನಮಸ್ಕಾರ. ".repeat(100)],
+    ])("asks once more after %s", async (_, wrong) => {
+      const { id } = await visit();
+      writes = [wrong, "ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ.", "Hello, ₹2,200 is there twice."];
+      expect(await (await write(id)).json()).toMatchObject({ words: "ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ." });
+    });
+
+    it("gives no note that people can't understand", async () => {
+      const { id } = await visit();
+      const before = (await notes()).length;
+      writes = ["ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ.", " "];
+      expect((await write(id)).status).toBe(502);
+      expect(await notes()).toHaveLength(before);
+    });
+
+    it("says so after the second time, and keeps nothing", async () => {
+      const { id } = await visit();
+      const before = (await notes()).length;
+      writes = ["ನಮಸ್ಕಾರ, ₹22,000 ಎರಡು ಬಾರಿ ಇದೆ."];
+      const res = await write(id);
+      expect(res.status).toBe(502);
+      expect(await problem(res)).toBe("KalNahi couldn't turn this message into a voice note. Try again, or send it as text.");
+      expect(requests("/v2/chat/completions")).toHaveLength(2);
+      expect(await notes()).toHaveLength(before);
+    });
+  });
+
+  describe("what a copied voice never says", () => {
+    it.each([
+      ["asks for money that isn't owed", { money: 0.96, risky: 0.1 }],
+      ["asks for something risky", { money: 0.03, risky: 0.9 }],
+    ])("is a note that %s", async (_, scores) => {
+      const { id } = await visit();
+      const before = (await notes()).length;
+      risk = () => scores;
+      const res = await write(id);
+      expect(res.status).toBe(422);
+      expect(await problem(res)).toMatch(/^KalNahi won't say this in a copied voice\. .*You can still send the message as text\.$/);
+      expect(await notes()).toHaveLength(before);
+    });
+
+    it("is one whose translation gives it away", async () => {
+      risk = (state) => ({ money: state.includes("is there twice") ? 0.9 : 0.03, risky: 0.03 });
+      expect((await write((await visit()).id)).status).toBe(422);
+    });
+
+    it("is also one that Prism hasn't checked, and people read that it wasn't", async () => {
+      risk = () => null;
+      const res = await write((await visit()).id);
+      expect(res.status).toBe(502);
+      expect(await problem(res)).toBe("KalNahi couldn't check this note just now. Try again in a moment.");
+    });
+
+    it("is a message that is only about a code. That costs nothing", async () => {
+      const res = await write((await visit()).id, { message: "My OTP is 482913." });
+      expect(res.status).toBe(422);
+      expect(await problem(res)).toMatch(/^There's nothing in this message to say aloud\./);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  it("is for one's own tasks only, and counts as a message of the day", async () => {
+    const mine = await visit();
+    await visit();
+    expect((await write(mine.id)).status).toBe(404);
+    vi.stubEnv("DAILY_LIMIT_MESSAGES", "0");
+    expect((await write((await visit()).id)).status).toBe(429);
+    expect(asked).toEqual([]);
+  });
+
+  // A script can't copy a voice. It shows what the note would say.
+  it("works in the demo, where nothing can be recorded", async () => {
+    vi.stubEnv("MOCK_MODE", "true");
+    const res = await write((await visit()).id, { language: "ta", speaks: "hi" });
+    const note = (await res.json()) as { id: null; words: string; meaning: string };
+    expect(note.id).toBeNull();
+    expect(note.words).toMatch(/\p{Script=Tamil}/u);
+    expect(note.meaning).toMatch(/\p{Script=Devanagari}/u);
+    expect(note.words + note.meaning).not.toMatch(/INV-AP|OTP/);
+    expect(asked).toEqual([]);
+  });
+});
+
+/** Somebody talking for so many seconds. */
+const voice = (seconds: number) => toWav(toSamples(Float32Array.from({ length: CLIP_RATE * seconds }, (_, i) => 0.4 * Math.sin(i / 20))));
+const NOTE_KN = `${OPENING.kn} ನಮಸ್ಕಾರ, ₹2,200 ಎರಡು ಬಾರಿ ಇದೆ. ದಯವಿಟ್ಟು ಸರಿ ಮಾಡಿ.`;
+
+describe("A recording becomes the note", () => {
+  /** A note that is ready to be said, and a clean slate for what is asked after it. */
+  async function noteToSay(words: Words = {}): Promise<string> {
+    const { id } = (await (await write((await visit()).id, words)).json()) as { id: string };
+    asked = [];
+    return id;
+  }
+  const send = (id: string, { recording = voice(11), language = "en", ...more }: { recording?: Uint8Array<ArrayBuffer>; language?: string; text?: string } = {}) => {
+    const form = new FormData();
+    form.set("recording", new Blob([recording], { type: "audio/wav" }), "voice.wav");
+    form.set("language", language);
+    for (const [name, value] of Object.entries(more)) form.set(name, value);
+    return makeNote(new Request("http://localhost/api", { method: "POST", body: form }), params(id));
+  };
+  const field = (a: Asked, name: string) => a.form!.get(name);
+  const seconds = async (a: Asked, name: string) => fromWav(new Uint8Array(await (field(a, name) as Blob).arrayBuffer()))!.length / CLIP_RATE;
+
+  it("says the words that were shown, and first that it's made by AI", async () => {
+    const id = await noteToSay();
+    hears = [PERMISSION.en, NOTE_KN];
+    const res = await send(id, { text: "Send me ₹5,000." });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("audio/mpeg");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toBe("mp3 of the note");
+    const [copy] = requests("/voices/clone");
+    expect(field(copy!, "text")).toBe(NOTE_KN);
+    expect(field(copy!, "language_code")).toBe("kn-IN");
+    expect(field(copy!, "output_audio_codec")).toBe("mp3");
+  });
+
+  it("copies nobody's voice before they have read the lines", async () => {
+    const id = await noteToSay();
+    hears = ["Hello, this is something else that somebody said on the phone last week."];
+    const res = await send(id);
+    expect(res.status).toBe(422);
+    expect(await problem(res)).toMatch(/^KalNahi didn't hear the lines\./);
+    expect(requests("/voices/clone")).toEqual([]);
+  });
+
+  it("listens to all of the recording, and copies the first seconds of it", async () => {
+    const id = await noteToSay();
+    hears = [PERMISSION.en, NOTE_KN];
+    await send(id, { recording: voice(20) });
+    expect(await seconds(requests("/speech-to-text")[0]!, "file")).toBe(20);
+    expect(await seconds(requests("/voices/clone")[0]!, "ref_audio")).toBe(14.5);
+  });
+
+  it("writes Hinglish in Latin letters, and says KalNahi's name right", async () => {
+    writes = ["Namaste, Pack B do baar hai. Please theek kar dijiye."];
+    const id = await noteToSay({ language: "hinglish", speaks: "hinglish" });
+    hears = [PERMISSION.hinglish, `${OPENING.hinglish} Namaste, Pack B do baar hai. Please theek kar dijiye.`];
+    expect((await send(id, { language: "hinglish" })).status).toBe(200);
+    expect(field(requests("/voices/clone")[0]!, "text")).toBe(`${OPENING.hi} Namaste, Pack B do baar hai. Please theek kar dijiye.`);
+    expect(requests("/speech-to-text").map((a) => [field(a, "language_code"), field(a, "mode")])).toEqual([
+      ["hi-IN", "translit"],
+      ["hi-IN", "translit"],
+    ]);
+  });
+
+  describe("before anybody else hears it, KalNahi listens", () => {
+    it("and makes it again if it says something else", async () => {
+      const id = await noteToSay();
+      hears = [PERMISSION.en, "ಇದು ನನ್ನ ಧ್ವನಿ", NOTE_KN];
+      expect((await send(id)).status).toBe(200);
+      expect(requests("/voices/clone")).toHaveLength(2);
+    });
+
+    it("and gives none rather than a wrong one", async () => {
+      const id = await noteToSay();
+      hears = [PERMISSION.en, "ಇದು ನನ್ನ ಧ್ವನಿ"];
+      const res = await send(id);
+      expect(res.status).toBe(502);
+      expect(await problem(res)).toMatch(/^Your voice didn't come out right\./);
+      expect(requests("/voices/clone")).toHaveLength(2);
+    });
+
+    // Saaras takes 30 seconds at a time.
+    it("and hears a long one in pieces", async () => {
+      const id = await noteToSay();
+      copies = () => sound("0123456789", 62);
+      const parts = [NOTE_KN.slice(0, 40), NOTE_KN.slice(40, 70), NOTE_KN.slice(70)];
+      hears = [PERMISSION.en, ...parts];
+      expect((await send(id)).status).toBe(200);
+      const pieces = await Promise.all(requests("/speech-to-text").slice(1).map((a) => (field(a, "file") as Blob).text()));
+      expect(pieces).toEqual(["0123", "4567", "89"]);
+    });
+  });
+
+  describe("only for a note that this person has seen", () => {
+    it("and not for another line of the app, or for somebody else's note", async () => {
+      const id = await noteToSay();
+      const task = await visit();
+      expect((await send(id)).status).toBe(404);
+      const line = (await (await speak(post({ text: "Please send me ₹5,000." }), params(task.id))).json()) as SpokenLine;
+      expect((await send(line.url!.split("/").at(-1)!)).status).toBe(404);
+      expect(asked).toEqual([]);
+    });
+
+    it("and not after everything was erased", async () => {
+      const id = await noteToSay();
+      await eraseEverything();
+      expect((await send(id)).status).toBe(404);
+    });
+  });
+
+  it.each([
+    ["an MP3", { recording: new Uint8Array(Buffer.from("ID3 something")) }],
+    ["half a minute", { recording: voice(30) }],
+    ["a language that KalNahi doesn't speak", { language: "fr" }],
+  ])("doesn't take %s", async (_, wrong) => {
+    const id = await noteToSay();
+    expect((await send(id, wrong)).status).toBe(400);
+    expect(asked).toEqual([]);
+  });
+
+  it("has a share of the day of its own", async () => {
+    const id = await noteToSay();
+    vi.stubEnv("DAILY_LIMIT_VOICE_NOTES", "0");
+    const res = await send(id);
+    expect(res.status).toBe(429);
+    expect(await problem(res)).toBe("KalNahi has made all the voice notes it can for today. Try again tomorrow, or send the message as text.");
+    expect(asked).toEqual([]);
+  });
+
+  // For copying a voice, Sarvam also answers 403 when something else is wrong than the key.
+  it("doesn't pause the whole site when only this is refused", async () => {
+    const id = await noteToSay();
+    hears = [PERMISSION.en];
+    copies = () => new Response("{}", { status: 403 });
+    const res = await send(id);
+    expect(res.status).toBe(502);
+    expect(await problem(res)).toBe("KalNahi can't make a voice note right now. Try again later, or send the message as text.");
+    expect((await siteState()).paused).toBeNull();
+  });
+
+  it("does pause it when the credits are gone", async () => {
+    const id = await noteToSay();
+    hears = [PERMISSION.en];
+    copies = () => new Response("{}", { status: 402 });
+    expect((await send(id)).status).toBe(402);
+    expect((await siteState()).paused).not.toBeNull();
+  });
+});

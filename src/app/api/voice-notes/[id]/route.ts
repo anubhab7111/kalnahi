@@ -1,0 +1,67 @@
+import { and, eq } from "drizzle-orm";
+import { ensureSchema, getDb } from "@/db";
+import { spokenLines } from "@/db/schema";
+import { LanguageCodeSchema, type SupportedLanguage } from "@/domain/languages";
+import { PERMISSION, saysTheWords, wholeNote } from "@/domain/voiceNote";
+import { CLIP_RATE, firstWords, fromWav, toWav } from "@/lib/clip";
+import { AppError, errorResponse } from "@/lib/errors";
+import { logger } from "@/lib/logger";
+import { enforceRateLimit } from "@/lib/rateLimit";
+import { requireSession } from "@/lib/requestSession";
+import { sarvamFor } from "@/services/sarvam";
+import type { Sound } from "@/services/sarvam/types";
+
+/** Saaras takes 30 seconds, and the page stops the recording before that. */
+const MOST_SECONDS = 28;
+
+const NOT_USABLE = "KalNahi couldn't use this recording. Record the lines once more.";
+const NOT_READ = "KalNahi didn't hear the lines. Read them aloud from the first word to the last, in a quiet place.";
+const NOT_RIGHT = "Your voice didn't come out right. Record the lines once more, close to the phone.";
+
+const wav = (samples: Int16Array): Sound => ({ bytes: toWav(samples), mimeType: "audio/wav", seconds: samples.length / CLIP_RATE });
+
+/**
+ * Says a note in the person's own voice. They have read the permission aloud, and the same recording gives the voice, so
+ * nobody's voice is copied without having said so. The recording isn't saved.
+ */
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await context.params;
+    const sessionId = await requireSession();
+    enforceRateLimit(sessionId, "voice-note");
+    const form = await req.formData().catch(() => null);
+    const file = form?.get("recording");
+    const reads = LanguageCodeSchema.safeParse(form?.get("language")).data;
+    const recording = file instanceof Blob ? fromWav(new Uint8Array(await file.arrayBuffer())) : null;
+    if (!recording || !reads || recording.length > MOST_SECONDS * CLIP_RATE) throw new AppError("INVALID_INPUT", NOT_USABLE, 400);
+
+    await ensureSchema();
+    const [note] = await getDb()
+      .select()
+      .from(spokenLines)
+      .where(and(eq(spokenLines.id, id), eq(spokenLines.sessionId, sessionId)))
+      .limit(1);
+    // The table also holds the recaps, and those can say anything that the browser asked for.
+    if (!note || !id.startsWith("note_")) throw new AppError("NOT_FOUND", "This voice note isn't here any more. Write it again.", 404);
+
+    const { voiceNote } = await sarvamFor("voiceNotes");
+    if (!saysTheWords(await voiceNote.hear({ sound: wav(recording), language: reads }), PERMISSION[reads])) {
+      throw new AppError("INVALID_INPUT", NOT_READ, 422);
+    }
+
+    const language = note.language as SupportedLanguage;
+    const { shown, spoken } = wholeNote(note.text, language);
+    const voice = wav(firstWords(recording));
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const sound = await voiceNote.say({ words: spoken, language, voice });
+      // A copied voice now and then says something else, and the person may not know the language.
+      if (saysTheWords(await voiceNote.hear({ sound, language }), shown)) {
+        return new Response(sound.bytes, { headers: { "Content-Type": sound.mimeType, "Cache-Control": "no-store" } });
+      }
+      logger.warn("voice_note_says_something_else", { attempt, language });
+    }
+    throw new AppError("SARVAM_UPSTREAM_ERROR", NOT_RIGHT, 502, true);
+  } catch (err) {
+    return errorResponse(err);
+  }
+}

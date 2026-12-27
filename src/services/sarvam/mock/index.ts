@@ -1,14 +1,22 @@
 import { CANT_SEARCH } from "@/domain/contacts";
 import type { PrismScores } from "@/domain/firewall";
+import type { SupportedLanguage } from "@/domain/languages";
 import { detectDeterministicRisks } from "@/domain/redactor";
 import { AppError } from "@/lib/errors";
-import type { SarvamAdapterSuite } from "../types";
+import type { DraftGenerationInput, SarvamAdapterSuite } from "../types";
 import { agentLine, repLine, scriptedTranslation, ticketFrom } from "./calls";
 import { decompose } from "./decompose";
 import { readFixture } from "./documents";
 import { writeDraft } from "./drafts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const aloud = (language: SupportedLanguage, task: Pick<DraftGenerationInput, "category" | "vendorName" | "amountInr">) =>
+  writeDraft({ ...task, language, referenceId: null, tone: "balanced", simple: false }).body.replace(/\s+/g, " ");
+
+const notInDemo = async (): Promise<never> => {
+  throw new AppError("NOT_IN_DEMO", "The demo can't copy a voice.", 409);
+};
 
 /** The whole Sarvam suite, scripted: same shapes, short delays, no network and no credits. */
 export function createMockSarvamAdapters(): SarvamAdapterSuite {
@@ -200,6 +208,18 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
       },
       answer: async () => null,
       forget: async () => undefined,
+    },
+
+    /** Shows what a note would say. A script has no voice to copy, and nothing is recorded in the demo. */
+    voiceNote: {
+      write: async ({ language, task }) => {
+        await sleep(300);
+        return aloud(language, task);
+      },
+      translate: async ({ language, task }) => aloud(language, task),
+      judge: async () => ({ money: 0, risky: 0 }),
+      hear: notInDemo,
+      say: notInDemo,
     },
   };
 }
