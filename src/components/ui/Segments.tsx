@@ -14,13 +14,13 @@ interface SegmentsProps<T extends string> {
 /** Two or three short choices next to each other, with one of them on. */
 export function Segments<T extends string>({ legend, name, options, value, onChange, disabled, className }: SegmentsProps<T>) {
   return (
-    <fieldset disabled={disabled} className={cn("inline-flex rounded-md bg-wash p-1", className)}>
+    <fieldset disabled={disabled} className={cn("inline-flex flex-wrap rounded-md bg-wash p-1", className)}>
       <legend className="sr-only">{legend}</legend>
       {options.map((option) => (
         <label
           key={option.value}
           className={cn(
-            "flex min-h-10 cursor-pointer items-center rounded-sm px-4 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink",
+            "flex min-h-10 cursor-pointer items-center rounded-sm px-3 font-semibold sm:px-4 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink",
             value === option.value ? "bg-ink text-white" : "text-ink-2 hover:text-ink"
           )}
         >

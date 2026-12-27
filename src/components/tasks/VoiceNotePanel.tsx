@@ -13,8 +13,8 @@ import { playAudioResponse, stopAudio } from "@/lib/audio";
 import { NoteMaker, type Choice, type NoteState } from "@/lib/noteMaker";
 
 const SPEAKERS = [
-  { value: "woman", label: "A woman" },
-  { value: "man", label: "A man" },
+  { value: "woman", label: "Woman" },
+  { value: "man", label: "Man" },
   { value: "neutral", label: "Neutral" },
 ] as const;
 
@@ -84,15 +84,16 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
 
       {!state.note && !busy && <p className="max-w-prose">KalNahi turns your message into a short voice note in the language they speak, and it sounds like you.</p>}
 
-      <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="max-sm:w-[5.5rem]">
+      {/* On phones a grid, so that both languages begin at the same place whatever the size of the text. */}
+      <div className="flex flex-wrap gap-x-8 gap-y-3 max-sm:grid max-sm:grid-cols-[auto_1fr] max-sm:items-center max-sm:justify-items-start max-sm:gap-x-3">
+        <div className="flex items-center gap-3 max-sm:contents">
+          <span aria-hidden="true" className="whitespace-nowrap">
             You speak
           </span>
           <LanguageSelect label="You speak" value={choice.speaks} disabled={!resting} onChange={(speaks) => on.onChoice({ ...choice, speaks })} />
         </div>
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="max-sm:w-[5.5rem]">
+        <div className="flex items-center gap-3 max-sm:contents">
+          <span aria-hidden="true" className="whitespace-nowrap">
             They speak
           </span>
           <LanguageSelect label="They speak" value={choice.language} disabled={!resting} onChange={(language) => on.onChoice({ ...choice, language })} />
@@ -308,7 +309,7 @@ export function VoiceNotePanel({ taskId, speaks, language, message, onSend, onCl
   }
 
   return (
-    <section ref={panel} tabIndex={-1} aria-labelledby="voice-note-title" className="rise border-l-8 border-t-8 border-ink pl-4 pt-3 sm:pl-6">
+    <section ref={panel} tabIndex={-1} aria-labelledby="voice-note-title" className="rise border-l-8 border-t-8 border-ink pl-4 pt-3 break-words sm:pl-6">
       <VoiceNoteView
         state={{ ...state, problem: trouble ?? state.problem }}
         choice={choice}

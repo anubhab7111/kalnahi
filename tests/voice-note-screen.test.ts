@@ -62,7 +62,7 @@ describe("Before the note is written", () => {
   });
 
   it("asks whether a woman or a man speaks, only where the words show it", () => {
-    for (const language of SUPPORTED_LANGUAGE_CODES) expect(text(panel({}, { choice: { language } })).includes("A woman"), language).toBe(VERBS_SHOW_THE_SPEAKER.has(language));
+    for (const language of SUPPORTED_LANGUAGE_CODES) expect(text(panel({}, { choice: { language } })).includes("Woman"), language).toBe(VERBS_SHOW_THE_SPEAKER.has(language));
     expect(text(panel({}, { choice: { language: "hi" } }))).toContain("In Hindi, a woman and a man say some words differently. Say it as");
   });
 });
