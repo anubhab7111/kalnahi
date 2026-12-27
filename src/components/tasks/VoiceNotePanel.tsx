@@ -210,8 +210,8 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
           <p lang={langTag(note.speaks)} className="mt-4 max-w-[38ch] text-xl font-bold leading-snug sm:text-2xl">
             {PERMISSION[note.speaks]}
           </p>
-          {/* It stays in reach while they read, also where the lines are longer than the phone. */}
-          <div className="sticky bottom-0 rounded-md bg-board pb-5 pt-4">
+          {/* It stays in reach while they read, also where the lines are longer than the phone, or a bar covers its lower edge. */}
+          <div className="sticky bottom-[var(--bar,0px)] rounded-md bg-board pb-5 pt-4">
             <button type="button" onClick={on.onRecord} className={button(recording ? "stop" : "primary", "lg")}>
               {recording ? <Square className="size-5 fill-current" aria-hidden="true" /> : <Mic className="size-5" aria-hidden="true" />}
               {recording ? (
