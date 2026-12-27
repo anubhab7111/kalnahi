@@ -95,7 +95,7 @@ export class NoteMaker {
     }
   }
 
-  /** Forgets the lines, so that they can be read again. */
+  /** Forgets the lines and what was wrong with them, so that they can be read again. */
   readAgain(): void {
     this.begin({ busy: null, clip: null, made: null });
   }

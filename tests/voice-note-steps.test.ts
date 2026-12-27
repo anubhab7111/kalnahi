@@ -128,6 +128,14 @@ describe("Reading the lines aloud", () => {
     expect(revoked).toEqual(["blob:1"]);
   });
 
+  it("starts afresh, without the reason why it didn't work before", async () => {
+    const it = await maker();
+    answers.push(refused(422, "KalNahi didn't hear the lines."));
+    await it.read(spoken, "en");
+    it.readAgain();
+    expect(it.snapshot()).toMatchObject({ problem: null, note: { id: "note_1" } });
+  });
+
   it("tells people when the browser can't open its own recording", async () => {
     const it = await maker();
     vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = async () => Promise.reject(new Error("EncodingError")); });

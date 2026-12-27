@@ -86,11 +86,15 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
 
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <div className="flex items-center gap-3">
-          <span aria-hidden="true">You speak</span>
+          <span aria-hidden="true" className="max-sm:w-[5.5rem]">
+            You speak
+          </span>
           <LanguageSelect label="You speak" value={choice.speaks} disabled={!resting} onChange={(speaks) => on.onChoice({ ...choice, speaks })} />
         </div>
         <div className="flex items-center gap-3">
-          <span aria-hidden="true">They speak</span>
+          <span aria-hidden="true" className="max-sm:w-[5.5rem]">
+            They speak
+          </span>
           <LanguageSelect label="They speak" value={choice.language} disabled={!resting} onChange={(language) => on.onChoice({ ...choice, language })} />
         </div>
       </div>
@@ -131,7 +135,7 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
             </p>
           )}
           {note.leftOut.length > 0 && <p className="mt-3 max-w-prose">Not in the note: {note.leftOut.join(", ")}. Send the written message too.</p>}
-          {resting && (
+          {resting && !made && (
             <p className="mt-2 flex flex-wrap items-center gap-x-3 text-ink-2">
               To change it, change the message above.
               <button type="button" onClick={on.onWrite} className={button("text")}>
@@ -197,12 +201,16 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
       )}
 
       {note?.id && !busy && !made && !clip && (
-        <div className="rounded-md bg-board px-4 py-5 sm:px-6">
-          <p className="font-semibold">Read this aloud, from the first word to the last. It gives your permission, and the sound of your voice.</p>
-          <p lang={langTag(note.speaks)} className="mt-3 max-w-[38ch] text-2xl font-bold leading-snug">
+        <div className="rounded-md bg-board px-4 pt-5 sm:px-6">
+          <p className="max-w-prose">
+            <strong className="font-bold">Read this aloud, from the first word to the last.</strong> It gives your permission, and the sound of your voice. Your
+            recording goes to Sarvam to make this note. KalNahi doesn&apos;t save it.
+          </p>
+          <p lang={langTag(note.speaks)} className="mt-4 max-w-[38ch] text-xl font-bold leading-snug sm:text-2xl">
             {PERMISSION[note.speaks]}
           </p>
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+          {/* It stays in reach while they read, also where the lines are longer than the phone. */}
+          <div className="sticky bottom-0 rounded-md bg-board pb-5 pt-4">
             <button type="button" onClick={on.onRecord} className={button(recording ? "stop" : "primary", "lg")}>
               {recording ? <Square className="size-5 fill-current" aria-hidden="true" /> : <Mic className="size-5" aria-hidden="true" />}
               {recording ? (
@@ -213,7 +221,6 @@ export function VoiceNoteView({ state, choice, message, recorder, playing, share
                 "Record"
               )}
             </button>
-            <p className="min-w-0 max-w-prose flex-1 basis-60">Your recording goes to Sarvam to make this note. KalNahi doesn&apos;t save it.</p>
           </div>
         </div>
       )}
@@ -301,7 +308,7 @@ export function VoiceNotePanel({ taskId, speaks, language, message, onSend, onCl
   }
 
   return (
-    <section ref={panel} tabIndex={-1} aria-labelledby="voice-note-title" className="rise border-l-8 border-ink pl-4 sm:pl-6">
+    <section ref={panel} tabIndex={-1} aria-labelledby="voice-note-title" className="rise border-l-8 border-t-8 border-ink pl-4 pt-3 sm:pl-6">
       <VoiceNoteView
         state={{ ...state, problem: trouble ?? state.problem }}
         choice={choice}
@@ -315,7 +322,10 @@ export function VoiceNotePanel({ taskId, speaks, language, message, onSend, onCl
           if (recording) return stop();
           // Nobody else's voice may get into the recording.
           stopAudio();
-          start(() => void recorder.start());
+          start(() => {
+            maker.readAgain();
+            void recorder.start();
+          });
         }}
         onSay={() => start(() => void maker.say())}
         onReadAgain={() => start(() => maker.readAgain())}

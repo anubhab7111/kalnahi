@@ -133,6 +133,8 @@ describe("When it's there", () => {
     expect(html).toMatch(/<a [^>]*href="blob:1"[^>]*download="kalnahi-voice-note.mp3"/);
     expect(text(html)).toContain("Then add it to your chat as an audio file.");
     expect(html).not.toContain("bg-board");
+    // One slip, and the note would be gone.
+    expect(buttons(html)).not.toContain("Write it again");
   });
 
   it("goes straight to a chat where the browser can do that", () => {
