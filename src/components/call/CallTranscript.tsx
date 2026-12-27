@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Volume2 } from "lucide-react";
 import { button } from "@/components/ui/button";
 import { Struck } from "@/components/ui/Struck";
-import { LANGUAGE_NAMES, LANGUAGE_TO_BCP47, type SupportedLanguage } from "@/domain/languages";
+import { LANGUAGE_NAMES, langTag, type SupportedLanguage } from "@/domain/languages";
 import type { CallTurn } from "@/hooks/useLiveCall";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +79,7 @@ export function CallTranscript({ turns, language, otherSide, waitingFor, heldTur
                       ? `Said in ${LANGUAGE_NAMES[turn.repLanguage ?? language]}:`
                       : `In ${LANGUAGE_NAMES[language]}:`}
                   </span>{" "}
-                  <span lang={bcp47(turn.speaker === "agent" ? (turn.repLanguage ?? language) : language)}>
+                  <span lang={langTag(turn.speaker === "agent" ? (turn.repLanguage ?? language) : language)}>
                     {turn.translatedText}
                   </span>
                 </p>
@@ -115,13 +115,9 @@ export function CallTranscript({ turns, language, otherSide, waitingFor, heldTur
   );
 }
 
-function bcp47(language: SupportedLanguage): string {
-  return language === "hinglish" ? "hi-Latn" : LANGUAGE_TO_BCP47[language];
-}
-
 /** The other side's own words are in their language; everything else is in the person's. */
 function langOf(turn: CallTurn, language: SupportedLanguage): string {
-  return bcp47(turn.speaker === "rep" ? (turn.repLanguage ?? language) : language);
+  return langTag(turn.speaker === "rep" ? (turn.repLanguage ?? language) : language);
 }
 
 function stemFor(turn: CallTurn): string {

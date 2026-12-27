@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from "@/domain/languages";
-import { OPENING, PERMISSION, cantBeSaid, mayBeSaid, numbersAreFrom, partToSay, saysTheWords, wholeNote } from "@/domain/voiceNote";
+import { OPENING, PERMISSION, cantBeSaid, gavePermission, mayBeSaid, numbersAreFrom, partToSay, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { MAY_BE_SAID, NEVER_SAID } from "./fixtures/noteLines";
-import { OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
+import { AMOUNTS_HEARD, OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
 
 /** A copied voice is what scammers want most. So who agreed to it, and what it may say, are the two things that have to be right. */
 
 const words = (text: string) => text.split(" ");
-const gavePermission = (heard: string, language: SupportedLanguage) => saysTheWords(heard, PERMISSION[language]);
 
 describe("What stays behind when a message is said aloud", () => {
   const said = (message: string, referenceId: string | null = null) => partToSay(message, referenceId);
@@ -186,24 +185,51 @@ describe("How a note begins", () => {
 });
 
 describe("Listening to the note before anybody else does", () => {
-  it("knows the first words again in every language", () => {
-    for (const [language, heard] of Object.entries(OPENING_HEARD)) expect(saysTheWords(heard, OPENING[language as keyof typeof OPENING])).toBe(true);
+  const heardFirst = (language: SupportedLanguage) => OPENING_HEARD[language] ?? OPENING[language];
+  const withAmounts = Object.entries(AMOUNTS_HEARD).map(([language, { said, heard }]) => ({ language: language as SupportedLanguage, said, heard: `${heardFirst(language as SupportedLanguage)} ${heard}` }));
+
+  it.each(withAmounts)("knows the note again in $language", ({ language, said, heard }) => {
+    expect(saysTheNote(heard, said, language)).toBe(true);
   });
 
-  it("accepts a note with a number that is written another way", () => {
-    expect(
-      saysTheWords(
-        "ನಮಸ್ಕಾರ, ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರುಪೀಸ್ ಠೇವಣಿಯನ್ನು ಈ ವಾರ ಹಿಂತಿರುಗಿಸಿ. ಈ ಸಂದೇಶವನ್ನು ಕೇಳಲೈನ್ಹಿ ನನ್ನ ಧ್ವನಿಯಲ್ಲಿ ತಯಾರಿಸಿದೆ.",
-        "ನಮಸ್ಕಾರ, ದಯವಿಟ್ಟು ನನ್ನ ₹45,000 ಠೇವಣಿಯನ್ನು ಈ ವಾರ ಹಿಂತಿರುಗಿಸಿ. ಈ ಸಂದೇಶವನ್ನು KalNahi ನನ್ನ ಧ್ವನಿಯಲ್ಲಿ ತಯಾರಿಸಿದೆ."
-      )
-    ).toBe(true);
+  it("knows it again when a name is written another way", () => {
+    const note = "ನಮಸ್ಕಾರ, ದಯವಿಟ್ಟು ನನ್ನ ₹45,000 ಠೇವಣಿಯನ್ನು ಈ ವಾರ ಹಿಂತಿರುಗಿಸಿ. ಈ ಸಂದೇಶವನ್ನು KalNahi ನನ್ನ ಧ್ವನಿಯಲ್ಲಿ ತಯಾರಿಸಿದೆ.";
+    const heard = "ನಮಸ್ಕಾರ, ದಯವಿಟ್ಟು ನನ್ನ 45,000 ರುಪೀಸ್ ಠೇವಣಿಯನ್ನು ಈ ವಾರ ಹಿಂತಿರುಗಿಸಿ. ಈ ಸಂದೇಶವನ್ನು ಕೇಳಲೈನ್ಹಿ ನನ್ನ ಧ್ವನಿಯಲ್ಲಿ ತಯಾರಿಸಿದೆ.";
+    expect(saysTheNote(`${heardFirst("kn")} ${heard}`, note, "kn")).toBe(true);
   });
 
-  it("notices when the copy says the permission instead of the note, breaks off, or says nothing", () => {
-    const note = `${OPENING.en} ${MAY_BE_SAID[0]![1]}`;
-    expect(saysTheWords(PERMISSION_HEARD.en, note)).toBe(false);
-    expect(saysTheWords(words(note).slice(0, 10).join(" "), note)).toBe(false);
-    expect(saysTheWords("", note)).toBe(false);
-    expect(saysTheWords(note, note)).toBe(true);
+  // The person may not know the language, and couldn't tell ₹45,000 from ₹4,500 by ear.
+  it.each(withAmounts.filter(({ language }) => language !== "hinglish"))("notices a wrong amount in $language", ({ language, said, heard }) => {
+    const amount = said.match(/₹(\d[\d,]*\d)/)![1]!;
+    expect(saysTheNote(heard, said.replace(amount, `${amount}0`), language)).toBe(false);
+    expect(saysTheNote(heard, said.replace(amount, amount.replace(/,?\d$/, "")), language)).toBe(false);
+  });
+
+  it("goes by the amount, and not by how it is written", () => {
+    const heard = `${OPENING.en} Please send 1500 rupees 50 paise by 5 January, 10:30 in the morning.`;
+    expect(saysTheNote(heard, "Please send ₹1,500.50 by 5 January, 10.30 in the morning.", "en")).toBe(true);
+    // "Twice" may come back as "2 times".
+    expect(saysTheNote(`${OPENING.en} Pack B is on the bill 2 times. Please call me at 5.`, "Pack B is on the bill two times. Please call me at five.", "en")).toBe(true);
+    expect(saysTheNote(`${heardFirst("hi")} कृपया 1500 रुपये भेज दीजिए।`, "कृपया ₹१,५०० भेज दीजिए।", "hi")).toBe(true);
+  });
+
+  // Whoever gets it has to know, so this line isn't one word among many.
+  it.each(SUPPORTED_LANGUAGE_CODES)("notices in %s when it doesn't begin by saying that it's made by AI", (language) => {
+    for (const [l, note] of MAY_BE_SAID) {
+      if (l !== language) continue;
+      expect(saysTheNote(note, note, language)).toBe(false);
+      expect(saysTheNote(`${PERMISSION_HEARD[language]} ${note}`, note, language)).toBe(false);
+      expect(saysTheNote(`${note} ${heardFirst(language)}`, note, language)).toBe(false);
+      expect(saysTheNote(`${heardFirst(language)} ${note}`, note, language)).toBe(true);
+    }
+  });
+
+  it.each(SUPPORTED_LANGUAGE_CODES)("notices in %s when it breaks off half-way, or says something else", (language) => {
+    const all = MAY_BE_SAID.filter(([l]) => l === language).map(([, note]) => note);
+    for (const note of all) {
+      const half = words(note).slice(0, Math.ceil(words(note).length / 2)).join(" ");
+      const others = all.filter((other) => other !== note);
+      for (const said of [half, ...others, PERMISSION_HEARD[language], ""]) expect(saysTheNote(`${heardFirst(language)} ${said}`, note, language)).toBe(false);
+    }
   });
 });

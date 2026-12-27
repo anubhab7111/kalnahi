@@ -165,19 +165,36 @@ function runs(text: string): Map<string, number> {
   for (let i = 0; i + 3 <= letters.length; i++) found.set(letters.slice(i, i + 3), (found.get(letters.slice(i, i + 3)) ?? 0) + 1);
   return found;
 }
+const count = (found: Map<string, number>) => [...found.values()].reduce((sum, times) => sum + times, 0);
+const inBoth = (a: Map<string, number>, b: Map<string, number>) => [...a].reduce((sum, [run, times]) => sum + Math.min(times, b.get(run) ?? 0), 0);
 
 /**
- * How much of the words has to be there. Saaras heard 0.86 or more when they were read out in full, 0.81 when every sixth
- * word was lost, and at most 0.60 when somebody read half or talked for as long before. Other texts got 0.33 at most.
+ * How alike the permission has to be to what Saaras heard. It got 0.86 or more when the lines were read out in full, 0.81
+ * when every sixth word was lost, and at most 0.60 when somebody talked for as long before them. The first seconds become
+ * the voice, so nobody else may be talking there. Other texts got 0.33 at most.
  */
-const ENOUGH = 0.65;
+const ENOUGH_READ = 0.65;
 
-/** Whether these words were said, going by what Saaras heard. For the permission, and for the finished note. */
-export function saysTheWords(heard: string, words: string): boolean {
-  const a = runs(heard);
-  const b = runs(words);
-  let shared = 0;
-  for (const [run, times] of a) shared += Math.min(times, b.get(run) ?? 0);
-  const all = [...a.values(), ...b.values()].reduce((sum, times) => sum + times, 0);
-  return (2 * shared) / all >= ENOUGH;
+/** Whether somebody has read the permission aloud, going by what Saaras heard. */
+export function gavePermission(heard: string, language: SupportedLanguage): boolean {
+  const [a, b] = [runs(heard), runs(PERMISSION[language])];
+  return (2 * inBoth(a, b)) / (count(a) + count(b)) >= ENOUGH_READ;
+}
+
+/** How much of a text has to be there. It was 0.85 or more in every note that came out right, and 0.64 at most in half a note. */
+const ENOUGH_SAID = 0.7;
+function isThere(text: string, heard: string): boolean {
+  const [part, all] = [text, heard].map((t) => runs(plainDigits(t).replace(/\d+/g, " "))) as [Map<string, number>, Map<string, number>];
+  return inBoth(part, all) / count(part) >= ENOUGH_SAID;
+}
+const amountsIn = (text: string) => plainDigits(text).match(/\d{3,}/g) ?? [];
+
+/**
+ * Whether the finished note says what it should, going by what Saaras heard: first that it's made by AI, then the note,
+ * and no other amount. Saaras writes amounts as digits. In Hinglish it writes them out, so words may come on top.
+ */
+export function saysTheNote(heard: string, note: string, language: SupportedLanguage): boolean {
+  const opening = OPENING[language];
+  const amounts = new Set(amountsIn(note));
+  return isThere(opening, heard.slice(0, opening.length * 1.25)) && isThere(note, heard) && amountsIn(heard).every((amount) => amounts.has(amount));
 }

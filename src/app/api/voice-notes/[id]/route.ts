@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { ensureSchema, getDb } from "@/db";
 import { spokenLines } from "@/db/schema";
 import { LanguageCodeSchema, type SupportedLanguage } from "@/domain/languages";
-import { PERMISSION, saysTheWords, wholeNote } from "@/domain/voiceNote";
+import { gavePermission, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { CLIP_RATE, firstWords, fromWav, toWav } from "@/lib/clip";
 import { AppError, errorResponse } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -45,22 +45,20 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     if (!note || !id.startsWith("note_")) throw new AppError("NOT_FOUND", "This voice note isn't here any more. Write it again.", 404);
 
     const { voiceNote } = await sarvamFor("voiceNotes");
-    if (!saysTheWords(await voiceNote.hear({ sound: wav(recording), language: reads }), PERMISSION[reads])) {
-      throw new AppError("INVALID_INPUT", NOT_READ, 422);
-    }
+    if (!gavePermission(await voiceNote.hear({ sound: wav(recording), language: reads }), reads)) throw new AppError("INVALID_INPUT", NOT_READ, 422);
 
     const language = note.language as SupportedLanguage;
-    const { shown, spoken } = wholeNote(note.text, language);
+    const { spoken } = wholeNote(note.text, language);
     const voice = wav(firstWords(recording));
     for (let attempt = 1; attempt <= 2; attempt++) {
       const sound = await voiceNote.say({ words: spoken, language, voice });
       // A copied voice now and then says something else, and the person may not know the language.
-      if (saysTheWords(await voiceNote.hear({ sound, language }), shown)) {
+      if (saysTheNote(await voiceNote.hear({ sound, language }), note.text, language)) {
         return new Response(sound.bytes, { headers: { "Content-Type": sound.mimeType, "Cache-Control": "no-store" } });
       }
       logger.warn("voice_note_says_something_else", { attempt, language });
     }
-    throw new AppError("SARVAM_UPSTREAM_ERROR", NOT_RIGHT, 502, true);
+    throw new AppError("INVALID_INPUT", NOT_RIGHT, 422);
   } catch (err) {
     return errorResponse(err);
   }

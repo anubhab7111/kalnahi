@@ -320,11 +320,22 @@ describe("A recording becomes the note", () => {
       expect(requests("/voices/clone")).toHaveLength(2);
     });
 
+    it.each([
+      ["another amount", NOTE_KN.replace("2,200", "22,000")],
+      ["everything but that it's made by AI", NOTE_KN.replace(OPENING.kn, "")],
+    ])("and makes it again if it says %s", async (_wrong, heard) => {
+      const id = await noteToSay();
+      hears = [PERMISSION.en, heard, NOTE_KN];
+      expect((await send(id)).status).toBe(200);
+      expect(requests("/voices/clone")).toHaveLength(2);
+    });
+
+    // The page asks for a new recording when it gets a 422. The same one wouldn't help.
     it("and gives none rather than a wrong one", async () => {
       const id = await noteToSay();
       hears = [PERMISSION.en, "ಇದು ನನ್ನ ಧ್ವನಿ"];
       const res = await send(id);
-      expect(res.status).toBe(502);
+      expect(res.status).toBe(422);
       expect(await problem(res)).toMatch(/^Your voice didn't come out right\./);
       expect(requests("/voices/clone")).toHaveLength(2);
     });

@@ -30,3 +30,15 @@ export const OPENING_HEARD: Partial<Record<SupportedLanguage, string>> = {
   pa: "ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ ਜੋ ਕੱਲ੍ਹ ਨਹੀਂ ਐਪ ਨੇ ਏ ਆਈ ਨਾਲ ਬਣਾਈ ਹੈ।",
   od: "ଏହା ମୋ ସ୍ୱର କଲ୍ ନାହିଁ ଆପ୍, ଏହାକୁ ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି କରିଛି।",
 };
+
+/** The same for notes with two amounts each: what the copied voice was given, and what Saaras wrote down. */
+export const AMOUNTS_HEARD: Partial<Record<SupportedLanguage, { said: string; heard: string }>> = {
+  ta: { said: "₹18,450 மற்றும் ₹2,200 திருப்பித் தாருங்கள்.", heard: "18,450 ருபீஸ் மற்றும் 2,200 ருபீஸ் திருப்பித் தாருங்கள்." },
+  te: { said: "₹45,000 మరియు ₹1,250 తిరిగి ఇవ్వండి.", heard: "45,000 రూపీస్ మరియు 1,250 రూపీస్ తిరిగి ఇవ్వండి." },
+  ml: { said: "₹12,500, ₹999 എന്നിവ തിരികെ തരൂ.", heard: "12,500 റുപ്പീസ്, 999 റുപ്പീസ് എന്നിവ തിരികെ തരൂ." },
+  bn: { said: "₹8,700 আর ₹1,05,000 ফেরত দিন।", heard: "8700 রুপিজ আর 1,05,000 রুপিজ ফেরত দিন।" },
+  gu: { said: "₹2,499 અને ₹350 પાછા આપો.", heard: "2499 રૂપીસ અને 350 રૂપીસ પાછા આપો." },
+  pa: { said: "₹18,450 ਅਤੇ ₹1,250 ਵਾਪਸ ਕਰੋ।", heard: "18,450 ਰੁਪੀਸ ਅਤੇ 1,250 ਰੁਪੀਸ ਵਾਪਸ ਕਰੋ।" },
+  od: { said: "₹45,000 ଏବଂ ₹2,200 ଫେରାଇ ଦିଅନ୍ତୁ।", heard: "45,000 ରୁପିଜ୍ ଏବଂ 2,200 ରୁପିଜ୍ ଫେରାଇ ଦିଅନ୍ତୁ।" },
+  hinglish: { said: "₹1,50,000 aur ₹7,350 wapas kar dijiye.", heard: "Ek lakh pachaas hazaar rupees aur saat hazaar teen sau pachaas rupees waapas kar dijiye." },
+};

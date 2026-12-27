@@ -13,6 +13,9 @@ export function useRecorder(onClip: (clip: VoiceClip) => void, onUnavailable: ()
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  /** While the browser asks for the microphone. A second tap mustn't open a second one, which nobody could stop. */
+  const asking = useRef(false);
+  const left = useRef(false);
   const callbacks = useRef({ onClip, onUnavailable });
 
   useEffect(() => {
@@ -25,20 +28,25 @@ export function useRecorder(onClip: (clip: VoiceClip) => void, onUnavailable: ()
     return () => clearInterval(timer);
   }, [recording]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       const recorder = recorderRef.current;
       if (!recorder) return;
       recorder.onstop = null;
       if (recorder.state !== "inactive") recorder.stop();
       recorder.stream.getTracks().forEach((t) => t.stop());
-    },
-    []
-  );
+    };
+  }, []);
 
   const start = useCallback(async () => {
+    if (asking.current) return;
+    asking.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // They may have left while the browser was still asking.
+      if (left.current) return stream.getTracks().forEach((t) => t.stop());
       const recorder = new MediaRecorder(stream);
       const chunks: BlobPart[] = [];
       const startedAt = Date.now();
@@ -61,6 +69,8 @@ export function useRecorder(onClip: (clip: VoiceClip) => void, onUnavailable: ()
       setRecording(true);
     } catch {
       callbacks.current.onUnavailable();
+    } finally {
+      asking.current = false;
     }
   }, []);
 
