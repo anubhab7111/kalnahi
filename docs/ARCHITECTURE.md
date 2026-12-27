@@ -38,6 +38,7 @@ flowchart TD
     Live --> Speech["Saaras STT + Bulbul TTS"]
     Live --> Mayura["Mayura (Fixed Lines in 9 More Languages)"]
     Live --> Cowork["Cowork Agent (Finds a Company's Own Page)"]
+    Live --> Clone["Voice Cloning (a Message in the Person's Own Voice)"]
 ```
 
 ---
@@ -47,7 +48,7 @@ flowchart TD
 ### Routes & Pages
 - `/` — **Unified KalNahi Workspace:** Clean calm header (session status, `MOCK / LIVE` transparent pill, privacy button), **Omni-Intake Bar** (text + file drop + voice mic), **Task Graph / Memory Cards** list, and 3 starter demo triggers when empty.
 - `/tasks/[id]` — **Task Execution Workbench:**
-  - *Left/Main Panel:* Decoded document summary, linked intersecting tasks, ordered step checklist, formal dispute/message draft editor (with `👍/👎` & *"Simpler"* quick actions), who the message goes to and what to do if they don't answer (ADR-022), and **"Resume Where You Left Off"** memory card + `Bulbul` audio recap.
+  - *Left/Main Panel:* Decoded document summary, linked intersecting tasks, ordered step checklist, formal dispute/message draft editor (with `👍/👎` & *"Simpler"* quick actions), who the message goes to and what to do if they don't answer (ADR-022), a voice note in the person's own voice (ADR-025), and **"Resume Where You Left Off"** memory card + `Bulbul` audio recap.
   - *Right Panel (tabbed on mobile):* **Adaptive Trace** (collapsible pill explaining *why* KalNahi adapted layout, language, pace & safety strictness).
 - `/tasks/[id]/call` — **Live Multilingual Voice Call Studio:**
   - Top bar: call state, language selector (EN / HI / Hinglish / MR / TA), rep mode toggle (*AI Support Rep Simulator* vs *Human Mic*).
@@ -156,6 +157,7 @@ flowchart LR
     LiveSet --> E4["POST /speech-to-text (saaras:v4, codemix) + /text-to-speech/stream (bulbul:v4-flash)"]
     LiveSet --> E5["POST /translate (mayura:v1: modern-colloquial / formal / code-mixed)"]
     LiveSet --> E6["Managed Agents (Cowork): POST /v1/conversations + /v1/responses, then ask until it's done"]
+    LiveSet --> E8["Voice cloning: POST /voices/clone, one request for each part of a note"]
 ```
 
 *(All endpoints, model IDs, and headers verified directly against `docs.sarvam.ai` — auth header: `api-subscription-key`, multi-turn cache affinity: `x-session-affinity`. The agents live at `chat.sarvamclaw.sarvam.ai` and take the same key as `Authorization: Bearer`.)*
@@ -189,6 +191,7 @@ flowchart LR
 | **Prompt Injection (Malicious PDF / Rep Script)** | Untrusted document text & rep utterances placed inside delimited prompt roles; `Sarvam Prism` runs as an **independent System-1 firewall** outside the dialogue generator |
 | **Sensitive Data Leakage (OTP / Aadhaar / PAN)** | Regex pre-screen + `Prism` semantic gate block outbound sensitive data; apps that show the caller the screen, such as AnyDesk, stop the call (ADR-019); raw uploaded files **never persisted** in V1; PII redactor masks digits in logs |
 | **False Contact Details** | Addresses and phone numbers only come from a list that was checked by hand. A page from a web search counts only if its site carries the company's name, and it's shown as unchecked (ADR-022) |
+| **A Copied Voice in the Wrong Hands** | Only the voice that has read out the permission is copied, and only for one note. The note begins by saying that AI made it, may only ask for what is owed, and is listened to before anybody gets it. Neither the recording nor the voice is stored (ADR-025) |
 | **Malicious File Uploads** | Magic-byte / MIME allowlist (`pdf`, `png`, `jpg`, `webp`), 4 MB hard limit, zero execution/serving of uploaded binaries |
 | **SQL Injection / XSS** | Parameterized Drizzle ORM queries only; React JSX escaping; zero `dangerouslySetInnerHTML` |
 | **Credit Exhaustion / Abuse** | Per-session sliding-window rate limits on live AI & audio routes + explicit payload length caps + a daily share for the whole site, counted in the database (ADR-020) |
