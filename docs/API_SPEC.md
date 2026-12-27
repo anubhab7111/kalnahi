@@ -104,6 +104,15 @@ The voice for one line that KalNahi has already shown, streamed from `Bulbul` wh
 - **Response `200`:** `audio/mpeg`. The browser may keep it for a day, because the same line always sounds the same.
 - **Response `204`:** there is no recording, because today's share or the credits are used up. The browser's own voice reads the line.
 
+### `POST /api/tasks/[id]/companion`
+"Do it with me" (ADR-024): opens a live line to Sarvam's voice agent for the step that is next. Body: `{ stepId, live }`. `live` says whether the browser may use the microphone. Without one no line is opened, because every started minute is paid.
+- **Response `200`:** `{ line, note, greeting, replies }`. `line` is `{ address, hello }`: a signed WebSocket address for one conversation, and the first message to send there. It is `null` when the buttons have to answer, and `note` says why. `greeting` and the three `replies` (`opened`, `done`, `later`) are spoken lines as in `POST /api/tasks/[id]/speak`. On a live line `replies` is `null`, because the agent answers.
+- **Response `400`:** this isn't the next step, or not one that KalNahi can keep somebody company with.
+
+### `POST /api/tasks/[id]/companion/heard`
+What an answer on the line means for the step. Body: `{ stepId, said, asked }`, where `asked` is what KalNahi said before it. `Prism` scores it. Numbers with four digits or more are hidden first, and nothing is saved.
+- **Response `200`:** `{ meaning: "done" | "later" | "go_on" }`, and `go_on` if Prism isn't sure or doesn't answer. This changes nothing by itself. The page then does what the button for that answer does.
+
 ---
 
 ## 4. Live Voice Call Studio & `Sarvam Prism` Firewall
@@ -154,12 +163,12 @@ Returns current `adaptation_profiles` across categories, recent `feedback_events
 ## 6. Health Check
 
 ### `GET /api/health`
-Returns `{ ok: true, mockMode, dbReady, version }`, with `mockMode` as in `GET /api/workspace` (never exposes secret keys or connection strings).
+Returns `{ ok: true, mockMode, companion, dbReady, version }`, with `mockMode` as in `GET /api/workspace` (never exposes secret keys or connection strings). `companion` says whether "Do it with me" is there: with a live voice, or with the script.
 
 ---
 
 ## 7. Rate Limits & Error Codes
 
 - Rate limit (per signed session): max `20` live intake/call turns per minute in `MOCK_MODE=false` (`120/min` in mock mode) to protect Sarvam credits.
-- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters, and `30` searches for a company's page (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`, `_SEARCHES`; `0` means none at all). Notes, rewrites and searches then answer `DAILY_LIMIT`. Calls go on with the script, and voices answer `204` (ADR-020).
+- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters, `30` searches for a company's page, and `12` live lines for "Do it with me" (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`, `_SEARCHES`, `_COMPANIONS`; `0` means none at all). Notes, rewrites and searches then answer `DAILY_LIMIT`. Calls go on with the script, "Do it with me" goes on with its buttons, and voices answer `204` (ADR-020).
 - Standard error codes: `INVALID_INPUT (400)`, `UNSUPPORTED_FILE (415)`, `FILE_TOO_LARGE (413)`, `UNREADABLE_DOCUMENT (422)`, `UNAUTHORIZED_SESSION (401)`, `NOT_FOUND (404)`, `NOT_IN_DEMO (409)`, `RATE_LIMITED (429)`, `DAILY_LIMIT (429)`, `SARVAM_CREDITS_EXHAUSTED (402)`, `SARVAM_UPSTREAM_ERROR (502)`.

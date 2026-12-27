@@ -134,8 +134,8 @@ const SPEAKS: Partial<Record<SupportedLanguage, string>> = {
 
 /**
  * What the agent at Sarvam is told, as one variable. Its own instructions only say "follow the briefing", so that the
- * words are here, next to their tests. It can't see or do anything, and once said that it had sent a message. So most of
- * this is about what it must not claim.
+ * words are here, next to their tests. It can't see or do anything, but in a test it said that it had opened a message. So
+ * most of this is about what it must not claim.
  */
 export function companionBriefing({ job, company, amountInr, sample }: CompanionFacts, language: SupportedLanguage): string {
   const message = job === "message";

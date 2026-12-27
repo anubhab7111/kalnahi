@@ -95,7 +95,7 @@ describe("What the agent is told", () => {
     }
   });
 
-  // Asked in Hindi to send the message, an agent without this sentence said that it had sent it.
+  // In a test the agent said that it had opened a message. "I've sent it" would be worse: they would stop right there.
   it("has an answer to \"you send it\"", () => {
     expect(companionBriefing(facts("message"), "hi")).toContain("If they ask you to send it, say that only they can");
     expect(companionBriefing(facts("paper"), "hi")).not.toContain("send it");

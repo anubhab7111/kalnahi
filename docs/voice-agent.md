@@ -21,7 +21,7 @@ Open the agent in Sarvam's dashboard and change these three tabs. Then **commit*
 | Languages allowed | All eleven: Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu | The line starts in the person's language, and Sarvam only takes one from this list |
 | Nudge quiet callers | Off | People are quiet while they read. The agent would ask whether they are still there, and then hang up |
 | Let callers interrupt | On | People can talk over KalNahi |
-| Max call length | 3 minutes | The app closes every line after 3 minutes. This also works if the browser is gone |
+| Max call length | 3 minutes | The app closes every line just before the third minute is over. This also works if the browser is gone |
 | Protect sensitive info | On | Hides phone numbers and email addresses in Sarvam's logs |
 | Speaking speed | About `1.0x` | A calm voice, for people who have put something off |
 
