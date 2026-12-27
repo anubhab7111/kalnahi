@@ -112,6 +112,7 @@ export default function WorkspacePage() {
               language={language}
               onLanguageChange={setLanguage}
               mockMode={data?.mockMode ?? true}
+              paused={data?.paused ?? null}
               onCreated={handleCreated}
             />
           </div>

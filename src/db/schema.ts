@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, real, sqliteTable, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, integer, primaryKey, real, sqliteTable, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
@@ -219,4 +219,32 @@ export const feedbackEvents = sqliteTable(
     index("idx_feedback_events_session").on(t.sessionId, t.createdAt),
     check("chk_signal_value", sql`${t.signalValue} >= -1.0 AND ${t.signalValue} <= 1.0`),
   ]
+);
+
+/** What KalNahi said aloud, so that the voice can follow the words. Only the text is kept, never the sound. */
+export const spokenLines = sqliteTable(
+  "spoken_lines",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    language: text("language").notNull(),
+    pace: real("pace").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("idx_spoken_lines_session").on(t.sessionId)]
+);
+
+/** How much of today's share the whole site has used. It belongs to nobody, so erasing a session leaves it alone. */
+export const dailyUsage = sqliteTable(
+  "daily_usage",
+  {
+    day: text("day").notNull(),
+    kind: text("kind").notNull(),
+    used: integer("used").notNull().default(0),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind] })]
 );

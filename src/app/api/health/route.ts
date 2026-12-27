@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { ensureSchema } from "@/db";
+import { siteState } from "@/lib/dailyLimit";
 import { getEnv } from "@/lib/env";
 
 export async function GET() {
   try {
     await ensureSchema();
-    const env = getEnv();
     return NextResponse.json({
       ok: true,
-      mockMode: env.effectiveMockMode,
-      liveKeyConfigured: env.isLiveSarvamConfigured,
+      mockMode: (await siteState()).scripted,
+      liveKeyConfigured: getEnv().isLiveSarvamConfigured,
       dbReady: true,
       version: "0.1.0",
     });

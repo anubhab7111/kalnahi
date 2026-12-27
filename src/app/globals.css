@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A 1366×768 laptop leaves a page about 650 pixels of height. The call screen gets tighter there. */
+@custom-variant short (@media (max-height: 820px));
+
 /*
  * Type: Anek (Ek Type, SIL OFL 1.1), one family drawn for every script KalNahi speaks.
  * All faces share the same descriptors so the browser treats them as one font and

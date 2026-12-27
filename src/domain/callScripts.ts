@@ -58,12 +58,13 @@ export function buildPracticeNote(input: { language: SupportedLanguage; otherSid
   }
 }
 
-type RefusalKind = "secret" | "pressure" | "part_refund" | "payment";
+type RefusalKind = "secret" | "phone" | "pressure" | "part_refund" | "payment";
 
 function refusalKind(risk: FirewallRiskCategory, category: TaskCategory, amountInr: number | null): RefusalKind {
   if (risk === "financial_commitment") {
     return category === "refund_dispute" && amountInr ? "part_refund" : "payment";
   }
+  if (risk === "device_control") return "phone";
   return risk === "coercion_or_urgency" ? "pressure" : "secret";
 }
 
@@ -80,6 +81,12 @@ export function buildRefusal(input: {
       en: "No. I can't share an OTP, PIN or card number on a call. Please go ahead without it and send the ticket number in writing.",
       hinglish:
         "Nahi. OTP, PIN ya card number call par nahi milega. Please iske bina process kijiye aur ticket number likhit mein bhej dijiye.",
+    },
+    phone: {
+      hi: "नहीं। कॉल पर न कोई ऐप इंस्टॉल होगा, न स्क्रीन शेयर होगी, और न कोई लिंक या रिक्वेस्ट खुलेगी। कृपया इसके बिना आगे बढ़िए और टिकट नंबर लिखित में भेज दीजिए।",
+      en: "No. I won't install an app, share a screen, or open a link or a request on a call. Please go ahead without it and send the ticket number in writing.",
+      hinglish:
+        "Nahi. Call par na koi app install hogi, na screen share hogi, aur na koi link ya request khulegi. Please iske bina process kijiye aur ticket number likhit mein bhej dijiye.",
     },
     pressure: {
       hi: "नहीं। दबाव में कोई फ़ैसला नहीं होगा। जो भी बात है, लिखित में भेजिए और टिकट नंबर दीजिए।",

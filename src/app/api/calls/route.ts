@@ -7,11 +7,12 @@ import { buildGreeting } from "@/domain/callScripts";
 import { LanguageCodeSchema } from "@/domain/languages";
 import { getPolicyWeights } from "@/db/repositories";
 import { computeUiPolicy, type TaskCategory } from "@/domain/policyEngine";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { fixedLineForBoth } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
 import { newId, nowIso } from "@/lib/utils";
+import { voiceFor } from "@/lib/voice";
 
 const Schema = z.object({
   taskId: z.string().min(1),
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
       endedAt: null,
     });
 
-    const sarvam = getSarvamAdapters();
+    const sarvam = await sarvamFor("calls");
     const repLanguage = body.repLanguage ?? language;
     const greeting = await fixedLineForBoth(
       sarvam.translate,
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
         financialCommitment: 0.03,
         retentionStall: 0.02,
         coercionOrUrgency: 0.01,
+        deviceControl: 0.01,
         goalAlignment: 0.96,
         confidence: 0.97,
       }),
@@ -85,11 +87,7 @@ export async function POST(req: Request) {
     await db.insert(callTurns).values(openingTurn);
     await db.update(tasks).set({ status: "in_progress", updatedAt: ts }).where(eq(tasks.id, task.id));
 
-    const synth = await sarvam.speech.synthesize({
-      text: greeting.spoken,
-      language: repLanguage,
-      pace: policy.voicePace,
-    });
+    const voice = await voiceFor(sessionId, { text: greeting.spoken, language: repLanguage, pace: policy.voicePace }, sarvam);
 
     return NextResponse.json(
       {
@@ -98,8 +96,9 @@ export async function POST(req: Request) {
         language,
         mode: body.mode,
         openingTurn: { ...openingTurn, translatedText: greeting.translatedText, repLanguage },
-        audio: { ...synth, fallbackText: greeting.spoken },
+        voice,
         uiPolicy: policy,
+        mockMode: sarvam.isMock,
       },
       { status: 201 }
     );

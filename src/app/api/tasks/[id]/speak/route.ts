@@ -10,6 +10,7 @@ import { getSarvamAdapters } from "@/services/sarvam";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
+import { voiceFor } from "@/lib/voice";
 
 const Schema = z.object({
   text: z.string().max(2400).optional(),
@@ -41,11 +42,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     const lang: SupportedLanguage = body.language ?? uiPolicy.preferredLanguage;
     const textToSpeak = body.text?.trim() || memRows[0]?.spokenScript || `${task.title}. ${memRows[0]?.nextAction ?? ""}`;
 
-    const synth = await getSarvamAdapters().speech.synthesize({
-      text: textToSpeak,
-      language: lang,
-      pace: uiPolicy.voicePace,
-    });
+    const voice = await voiceFor(sessionId, { text: textToSpeak, language: lang, pace: uiPolicy.voicePace }, getSarvamAdapters());
 
     if (body.isReplay) {
       await recordFeedbackAndAdapt({
@@ -56,12 +53,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       });
     }
 
-    return NextResponse.json({
-      ...synth,
-      fallbackText: textToSpeak,
-      pace: uiPolicy.voicePace,
-      language: lang,
-    });
+    return NextResponse.json(voice);
   } catch (err) {
     return errorResponse(err);
   }

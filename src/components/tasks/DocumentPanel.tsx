@@ -1,10 +1,12 @@
 import { AlertTriangle } from "lucide-react";
 import { Notice } from "@/components/ui/Notice";
-import { percent } from "@/domain/plainLanguage";
 import { parseJson } from "@/lib/utils";
 import type { TaskDocument } from "./types";
 
-/** Below this, KalNahi says it isn't sure instead of presenting a guess as fact. */
+/**
+ * Below this, KalNahi says that the paper was hard to read. The number is the language model's own guess,
+ * good enough for a hint and never shown, because nothing has measured it.
+ */
 const CLEAR_ENOUGH = 0.7;
 
 /** What to call a document in a sentence. */
@@ -58,7 +60,7 @@ export function DocumentPanel({ doc }: { doc: TaskDocument }) {
       )}
 
       <p className="text-sm text-ink-2">
-        Read from {doc.fileNameSanitized}, {percent(doc.ocrConfidence)} sure. The file itself wasn&apos;t kept.
+        Read from {doc.fileNameSanitized}. The file itself wasn&apos;t kept.
       </p>
     </div>
   );

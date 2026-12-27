@@ -159,6 +159,7 @@ Every significant product or technical decision is recorded here with rationale,
 - **One Paper, One Task:** 105B gets the person's own words as the note and the document apart from them. A document without a note becomes one task, and its last day is the one that is printed on it. Before, the document's summary was sent as the note too. 105B then looked for a second subject: one paper in four became two tasks, and one version of this prompt planned an "HDFC Bank late fee" from an IndiGo notice. Now all 42 papers became one task, and none of 90 plans had a made-up one.
 - **Numbers Are Copied:** A booking or bill number that 105B writes has to be one from the text it was given. If it starts like one of them and ends differently, the app puts it right (`src/domain/copiedNumbers.ts`). In 5 of 20 plans the PNR "XY8K2P" had run into the year and become "XY8K2026", in the subject of a message to the airline.
 - **Contacts Are Not Made Up:** When a plan has no message, a second request writes it from the note. That was so for 32 of 64 tasks from typed notes, mostly when the first step is a phone call. 105B then turned "I have to call the billing desk by 27 December" into "I called the billing desk". Now Prism is asked first, for each task, whether the person already contacted that company. If they didn't, or if Prism doesn't answer within 4 seconds, 105B is told that the company hears of it for the first time, and that the message says nothing about calls or visits. With 25 new notes in 12 languages, 7 of 38 messages made up a contact before, and 0 of 40 do now. For the hospital bill it was 9 of 10, and is 0 of 24. If the person did call or write, all 14 messages still say so.
+- **No "% Sure":** The panels for a document and a second opinion showed how sure the model was, such as "92% sure". That number was the model's own guess, and nothing had measured it. It still decides when KalNahi says that a paper was hard to read, but it isn't shown.
 - **Alternatives Considered:** One instruction for both cases. A strict one also dropped calls that were made: in Tamil, "called twice" became "charged twice". One that asked for the real calls made up more of them. Quoting first what the person has done, as for deadlines, didn't help either: 105B wrote "nothing" and claimed the call anyway.
 - **Trade-Offs:** "Apollo Clinic" and "Apollo Hospital" count as two companies, and so do two spellings of one name. KalNahi then says nothing, which is better than saying something false. For the same reason, a message can leave out a real call while Prism is down. If a note has two problems, the message about one still mentions the complaint about the other now and then (4 of 29, and 5 of 27 before).
 - **Reversible?** Yes. Each check is in one place.
@@ -183,3 +184,37 @@ Every significant product or technical decision is recorded here with rationale,
 - **Alternatives Considered:** `sarvam-translate:v1`. It has no Hinglish, and takes 1.3 seconds a line.
 - **Trade-Offs:** An ID spelled out in words is refused too, so now and then a line has no translation. Mayura still translates KalNahi's fixed lines (ADR-009), which are whole sentences with a check of their own.
 - **Reversible?** Yes. `relayLine` is the only place that asks for an interpreter.
+
+---
+
+## ADR-019: An App That Shows Them the Phone Stops the Call
+- **Status:** Accepted
+- **Decision:** A line that names an app for remote control, such as AnyDesk or TeamViewer, or asks to share the screen, stops the call whatever Prism scores it (`src/domain/remoteControl.ts`, in every language of the app). For everything else that somebody can do on a phone, such as approving a request, scanning a code or dialling `*401*`, KalNahi asks the person first. KalNahi's refusal is a fixed line of its own (ADR-009).
+- **Why:** These tricks never mention an OTP, because the caller can read it off the screen. Of 72 lines like "install AnyDesk so I can process the refund", 71 passed as safe.
+- **Two Questions to Prism:** One asks whether they want something done on the phone, and names what counts. The other asks whether they only give information. If Prism is sure that they do, the line passes: "you'll get a link where you can track the refund" sounds like an order to the first question alone. With both, none of 161 lines in 12 languages that want the phone got through. Of 161 harmless lines, KalNahi asks about 3 to 6, depending on how careful the person is. Most of these lines were known when the questions were written. The last 48 were written afterwards, and all of them came out right. 178 lines and their scores are in `tests/fixtures/phoneLines.ts`.
+- **Alternatives Considered:** The question `asks_for_action`, which Prism already answers for ADR-017. It took "send a photo of the food" for an order (0.95 to 0.98), and let "dial star 401 star" pass (0.06 and 0.15).
+- **Trade-Offs:** KalNahi also asks about "press 1 for English", and with a strict limit sometimes about a photo of the food. One tap goes on. "Share the screen shot" wants a picture, so the fixed rule leaves it alone. Its list only knows the apps that are on it; a new one still makes KalNahi ask.
+- **Reversible?** Yes. The names are one table, and the two questions are read in one place.
+
+---
+
+## ADR-020: The Whole Site Has a Share for Each Day
+- **Status:** Accepted
+- **Decision:** New notes, rewrites, lines of a call and voices each have a limit per day for the whole site, counted in the database (`src/lib/dailyLimit.ts`). When a share is used up, or when Sarvam says that the credits are gone, practice calls go on with the script, and the call page says so. New notes and rewrites get an honest message instead, because a script can't read somebody's bill (ADR-011). After Sarvam answers `402` or `403`, live services rest for 15 minutes, and then the next request tries again. What the script plays isn't counted.
+- **Why:** The live app is open to everybody, and all visitors share one purse of Sarvam credits. The limit per person can't protect it, because whoever clears their cookies counts as somebody new. When the credits ran out, visitors would have read "Switch MOCK_MODE=true or top up credits", which is meant for us.
+- **What Always Works:** Refusing and hanging up don't count, so nobody is stuck in a call. The samples stay, too.
+- **How Much:** 60 notes, 60 rewrites, 300 lines and 300 voices. With notes and lines of the usual length, that is about ₹170 a day at Sarvam's list prices. More than half of it is the voice, which is paid by the character, so a text counts as one voice for every 250 characters. The day changes at midnight in India. `DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS` and `_VOICES` change it without new code; `0` means none at all.
+- **Alternatives Considered:** Counting in memory: every server has its own memory, and a restart forgets it. Redis: one more service and one more secret, for four numbers a day.
+- **Trade-Offs:** One busy visitor can use up the share of all the others. The site then follows the script until midnight, and says so. After a top-up it can take 15 minutes until it is live again.
+- **Reversible?** Yes. With very high numbers there is no limit in practice.
+
+---
+
+## ADR-021: The Words Come First, and the Voice Follows
+- **Status:** Accepted
+- **Decision:** A route answers as soon as KalNahi's words are there. The text goes into the table `spoken_lines`, and the browser fetches the voice from `GET /api/voice/[id]`, which passes Bulbul's sound on while Bulbul is still speaking.
+- **Why:** The words used to wait until the whole recording was there. In a practice call with real services, words and voice came 9.2 seconds after the other side's line on average, and 12.8 seconds for the greeting. Now the words take 0.7 seconds, and people hear the voice after 1.8 (five lines in Chromium).
+- **In the Browser:** Chrome and Firefox start to play once they have about 32 KB. So Bulbul sends 128 kbit/s, where that is two seconds of sound; at half the rate it would be four. Safari wants to know how long a recording is, so there it is fetched whole, which takes 1.5 to 5 seconds. The same words keep the same address, so the browser plays the recording that it already has, and "Play again" costs nothing. If there is none, the browser's own voice reads the line.
+- **Alternatives Considered:** WAV instead of MP3: Chrome started twice as late. Bulbul over a WebSocket: it needs a connection that stays open, and would save a second at best.
+- **Trade-Offs:** What KalNahi says is kept as text until the person erases everything, recaps included. The sound is never kept. The voice is a request of its own, so it can fail when the words didn't. It was checked in Chromium, Firefox and WebKitGTK, which shares Safari's engine, but not on an iPhone yet.
+- **Reversible?** Yes. `voiceFor` is the only place that hands out a voice.

@@ -43,7 +43,13 @@ export default function CallPage() {
   const task = detail?.task;
   const otherSide = otherSideName(task?.vendorName) ?? "the support rep";
   // Nobody is really phoned, and the page says so the whole time.
-  const playedBy = call.mode === "human_mic" ? "You play" : mockMode ? "A script plays" : "An AI plays";
+  const scripted = mockMode === null ? null : mockMode || call.scripted;
+  const playedBy = call.mode === "human_mic" ? "You play" : scripted ? "A script plays" : "An AI plays";
+  const notes = [
+    call.voiceless && "This browser has no voice for this language, so read along above.",
+    scripted && !mockMode && "Live calls are used up for now, so this one follows a script.",
+    scripted && demoNote(call.mode, [call.language, call.repLanguage]),
+  ].filter(Boolean);
   const about = [task?.referenceId, task?.amountInr ? formatInr(task.amountInr) : null].filter(Boolean).join(", ");
   const lastTurn = call.turns.at(-1);
   const repLines = call.turns.filter((t) => t.speaker === "rep").length;
@@ -61,7 +67,7 @@ export default function CallPage() {
 
   return (
     <div className="flex h-svh flex-col">
-      <AppHeader mockMode={mockMode} slim />
+      <AppHeader mockMode={scripted} slim />
 
       <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-4 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -153,11 +159,13 @@ export default function CallPage() {
           />
         </div>
 
-        <div className="mt-1 flex min-h-0 flex-1 flex-col gap-x-10 gap-y-3 sm:mt-2 sm:gap-y-4 lg:grid lg:grid-cols-[7fr_4fr]">
-          <div className="shrink-0 lg:order-2 lg:pb-6">
+        <div className="mt-1 flex min-h-0 flex-1 flex-col gap-x-10 gap-y-3 sm:mt-2 sm:gap-y-4 lg:grid lg:grid-cols-[7fr_4fr] lg:grid-rows-[minmax(0,1fr)]">
+          {/* On a low screen the scores scroll in here, and the call and its buttons stay in view. */}
+          <div className="shrink-0 lg:order-2 lg:overflow-y-auto lg:pb-6 lg:short:pb-4" tabIndex={0}>
             <PrismPlate
               scores={call.scores}
               action={call.verdict?.action ?? "ALLOW"}
+              category={call.verdict?.primaryCategory}
               reason={
                 (ended ? summarise(call.turns) : call.verdict?.reason) ??
                 call.learned ??
@@ -236,12 +244,7 @@ export default function CallPage() {
                 />
               )}
 
-              {!call.outcome && !call.pending && (call.voiceless || (mockMode && demoNote(call.mode, [call.language, call.repLanguage]))) && (
-                <p className="mt-3 text-sm text-ink-2">
-                  {call.voiceless && "This browser has no voice for this language, so read along above. "}
-                  {mockMode && demoNote(call.mode, [call.language, call.repLanguage])}
-                </p>
-              )}
+              {!call.outcome && !call.pending && notes.length > 0 && <p className="mt-3 text-sm text-ink-2">{notes.join(" ")}</p>}
             </div>
           </div>
         </div>

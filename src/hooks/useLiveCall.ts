@@ -32,8 +32,8 @@ interface TurnRecord {
 }
 
 export interface CallTurn extends TurnRecord {
-  /** KalNahi's recording of this line, kept so it can be replayed. */
-  audio?: SpokenLine;
+  /** KalNahi's voice for this line, so that it can be played again. */
+  voice?: SpokenLine;
   /** Time from the end of the rep's line to KalNahi's answer. */
   latencyMs?: number;
 }
@@ -52,20 +52,22 @@ interface StartResponse {
   callId: string;
   language: SupportedLanguage;
   openingTurn: TurnRecord;
-  audio: SpokenLine | null;
+  voice: SpokenLine | null;
   uiPolicy: ComputedUiPolicy;
+  mockMode: boolean;
 }
 
 interface TurnResponse {
   repTurn: TurnRecord;
   agentTurn: TurnRecord | null;
-  audio: SpokenLine | null;
+  voice: SpokenLine | null;
   firewall: Verdict;
+  mockMode: boolean;
 }
 
 interface ResolveResponse {
   agentTurn: TurnRecord | null;
-  audio: SpokenLine | null;
+  voice: SpokenLine | null;
   adaptation: { uiPolicy: ComputedUiPolicy; reason: string };
 }
 
@@ -79,14 +81,10 @@ const CALM: PrismScores = {
   financialCommitment: 0.04,
   retentionStall: 0.05,
   coercionOrUrgency: 0.02,
+  deviceControl: 0.02,
   goalAlignment: 0.95,
   confidence: 0.96,
 };
-
-/** On a relayed call the other side hears the translation, so replays must use its language too. */
-function withVoice(turn: TurnRecord, audio: SpokenLine | null, language: SupportedLanguage, pace?: number): SpokenLine | null {
-  return audio && { ...audio, language: turn.translatedText && turn.repLanguage ? turn.repLanguage : language, pace };
-}
 
 function messageOf(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -113,6 +111,8 @@ export function useLiveCall(taskId: string) {
   /** This browser has no voice for the language, so the call is text only. */
   const [voiceless, setVoiceless] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** This call follows the script. On a live site that can happen in the middle of it, when the credits run out. */
+  const [scripted, setScripted] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const started = useRef(false);
 
@@ -121,7 +121,7 @@ export function useLiveCall(taskId: string) {
     setSpeaking(true);
     const result = await playAudioResponse(line, () => setSpeaking(false));
     if (result === "blocked") setHeldTurnId(turnId);
-    setVoiceless(result === "unavailable");
+    if (result !== "stopped") setVoiceless(result === "unavailable");
   }, []);
 
   const start = useCallback(
@@ -141,14 +141,14 @@ export function useLiveCall(taskId: string) {
           language: nextLanguage,
           repLanguage: pickedRepLanguage.current ?? undefined,
         });
-        const line = withVoice(call.openingTurn, call.audio, call.language, call.uiPolicy.voicePace);
         setCallId(call.callId);
         setLanguage(call.language);
         setRepLanguage(pickedRepLanguage.current ?? call.language);
         setPolicy(call.uiPolicy);
-        setTurns([{ ...call.openingTurn, audio: line ?? undefined }]);
+        setScripted(call.mockMode);
+        setTurns([{ ...call.openingTurn, voice: call.voice ?? undefined }]);
         setStartedAt(Date.now());
-        if (line) void speak(call.openingTurn.id, line);
+        if (call.voice) void speak(call.openingTurn.id, call.voice);
       } catch (err) {
         setError(messageOf(err, "The call didn't connect. Try again."));
       } finally {
@@ -199,16 +199,16 @@ export function useLiveCall(taskId: string) {
         });
       }
 
-      const line = turn.agentTurn && withVoice(turn.agentTurn, turn.audio, language, policy?.voicePace);
       const reply = turn.agentTurn && {
         ...turn.agentTurn,
-        audio: line ?? undefined,
+        voice: turn.voice ?? undefined,
         latencyMs: performance.now() - sentAt,
       };
       setTurns((prev) => [...prev, turn.repTurn, ...(reply ? [reply] : [])]);
       setVerdict(turn.firewall);
+      setScripted(turn.mockMode);
       setPending(turn.firewall.action !== "ALLOW" && turn.firewall.eventId ? turn.firewall : null);
-      if (reply && line) void speak(reply.id, line);
+      if (reply && turn.voice) void speak(reply.id, turn.voice);
       return true;
     } catch (err) {
       setError(messageOf(err, "That line didn't go through. Try again."));
@@ -227,15 +227,14 @@ export function useLiveCall(taskId: string) {
         decision,
         repLanguage,
       });
-      const line = res.agentTurn && withVoice(res.agentTurn, res.audio, language, res.adaptation.uiPolicy.voicePace);
       setPending(null);
       setVerdict(null);
       setLearned(res.adaptation.reason);
       setPolicy(res.adaptation.uiPolicy);
       if (res.agentTurn) {
-        const turn: CallTurn = { ...res.agentTurn, audio: line ?? undefined };
+        const turn: CallTurn = { ...res.agentTurn, voice: res.voice ?? undefined };
         setTurns((prev) => [...prev, turn]);
-        if (line) void speak(turn.id, line);
+        if (res.voice) void speak(turn.id, res.voice);
       }
     } catch (err) {
       setError(messageOf(err, "Your answer wasn't saved. Try again."));
@@ -282,12 +281,13 @@ export function useLiveCall(taskId: string) {
     voiceless,
     error,
     setError,
+    scripted,
     startedAt,
     connected: callId !== null,
     start,
     repSpeaks,
     decide,
     end,
-    replay: (turn: CallTurn) => turn.audio && void speak(turn.id, turn.audio),
+    replay: (turn: CallTurn) => turn.voice && void speak(turn.id, turn.voice),
   };
 }

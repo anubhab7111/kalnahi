@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb, ensureSchema } from "@/db";
 import { documents, tasks } from "@/db/schema";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
@@ -45,7 +45,8 @@ export async function POST(_req: Request, context: { params: Promise<{ id: strin
       }
     }
 
-    const audit = await getSarvamAdapters().tokenFactory.secondOpinionAudit({
+    const sarvam = await sarvamFor("messages");
+    const audit = await sarvam.tokenFactory.secondOpinionAudit({
       taskTitle: task.title,
       vendorName: task.vendorName,
       amountInr: task.amountInr,
@@ -54,7 +55,7 @@ export async function POST(_req: Request, context: { params: Promise<{ id: strin
       language: task.inputLanguage as SupportedLanguage,
     });
 
-    return NextResponse.json({ audit, mockMode: getSarvamAdapters().isMock });
+    return NextResponse.json({ audit, mockMode: sarvam.isMock });
   } catch (err) {
     return errorResponse(err);
   }

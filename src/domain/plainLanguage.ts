@@ -16,6 +16,7 @@ export const CATEGORY_LABELS: Record<TaskCategory | "global", string> = {
 
 export const RISK_LABELS: Record<FirewallRiskCategory, string> = {
   sensitive_data_request: "OTP, PIN or ID request",
+  device_control: "App or screen request",
   coercion_or_urgency: "Threats or false urgency",
   financial_commitment: "Money or voucher offer",
   retention_stall: "Stalling",
@@ -86,6 +87,23 @@ const SECRET_NAMES: Record<Secret, string> = {
 export function nameSecret(utterance: string): string {
   const found = findSecret(utterance);
   return found ? SECRET_NAMES[found.secret] : "something private";
+}
+
+/** The heading of the question that Prism puts to the person during a call. */
+export function decisionTitle(verdict: { action: FirewallAction; primaryCategory: FirewallRiskCategory }, utterance: string): string {
+  const stopped = verdict.action === "HARD_BLOCK";
+  switch (verdict.primaryCategory) {
+    case "sensitive_data_request":
+      return stopped ? `Nahi. They want ${nameSecret(utterance)}.` : "This might be a private question.";
+    case "device_control":
+      return stopped ? "Nahi. They want control of your phone." : "They want you to do something on your phone.";
+    case "coercion_or_urgency":
+      return "Nahi. They're pressuring you.";
+    case "financial_commitment":
+      return "They brought up money.";
+    default:
+      return "Check this before KalNahi answers.";
+  }
 }
 
 export function percent(value: number): string {

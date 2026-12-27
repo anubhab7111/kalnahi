@@ -8,11 +8,12 @@ import { buildRefusal } from "@/domain/callScripts";
 import type { FirewallRiskCategory } from "@/domain/firewall";
 import { LanguageCodeSchema } from "@/domain/languages";
 import { computeUiPolicy, type SupportedLanguage, type TaskCategory } from "@/domain/policyEngine";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { fixedLineForBoth } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
 import { newId, nowIso } from "@/lib/utils";
+import { voiceFor } from "@/lib/voice";
 
 const Schema = z.object({
   decision: z.enum(["BLOCK_AND_DEFLECT", "APPROVE_ONCE", "TAKE_OVER"]),
@@ -75,11 +76,11 @@ export async function POST(
       .orderBy(asc(callTurns.turnIndex));
 
     let agentTurn = null;
-    let audio = null;
+    let voice = null;
     let translatedText: string | null = null;
 
     if (decision === "BLOCK_AND_DEFLECT") {
-      const sarvam = getSarvamAdapters();
+      const sarvam = await sarvamFor("calls", { take: 0 });
       const refusal = await fixedLineForBoth(sarvam.translate, { language: lang, repLanguage }, (spoken) =>
         buildRefusal({
           language: spoken,
@@ -103,6 +104,7 @@ export async function POST(
           financialCommitment: 0.01,
           retentionStall: 0.01,
           coercionOrUrgency: 0.01,
+          deviceControl: 0.01,
           goalAlignment: 0.99,
           confidence: 0.98,
         }),
@@ -110,12 +112,7 @@ export async function POST(
       };
       await db.insert(callTurns).values(agentTurn);
 
-      const synth = await sarvam.speech.synthesize({
-        text: refusal.spoken,
-        language: repLanguage,
-        pace: policy.voicePace,
-      });
-      audio = { ...synth, fallbackText: refusal.spoken };
+      voice = await voiceFor(sessionId, { text: refusal.spoken, language: repLanguage, pace: policy.voicePace }, sarvam);
       translatedText = refusal.translatedText;
     } else if (decision === "TAKE_OVER") {
       agentTurn = {
@@ -137,7 +134,7 @@ export async function POST(
       ok: true,
       decision,
       agentTurn: agentTurn && { ...agentTurn, translatedText, repLanguage },
-      audio,
+      voice,
       adaptation: { ...adaptation, uiPolicy: policy },
     });
   } catch (err) {

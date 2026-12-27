@@ -5,7 +5,7 @@ import { getDb, ensureSchema } from "@/db";
 import { drafts, tasks } from "@/db/schema";
 import { LanguageCodeSchema } from "@/domain/languages";
 import { getPolicyWeights, recordFeedbackAndAdapt } from "@/db/repositories";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
@@ -40,7 +40,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
 
     const [current] = await db.select({ body: drafts.body }).from(drafts).where(eq(drafts.taskId, id)).orderBy(desc(drafts.createdAt)).limit(1);
 
-    const generated = await getSarvamAdapters().llm.generateDraft({
+    const generated = await (await sarvamFor("messages")).llm.generateDraft({
       taskTitle: task.title,
       category: task.category as TaskCategory,
       vendorName: task.vendorName,

@@ -1,3 +1,5 @@
+import { findRemoteControl } from "./remoteControl";
+
 // Deterministic PII redaction helper — used before logging or sending sensitive echoes
 
 const OTP_PATTERN = /\b(?:otp|pin|cvv|passcode)\s*(?:is|hai|:|-|=)?\s*(\d{4,8})\b/gi;
@@ -16,7 +18,7 @@ export function redactSensitiveText(input: string): string {
 }
 
 export interface DeterministicRiskHit {
-  category: "sensitive_data_request" | "financial_commitment" | "coercion_or_urgency";
+  category: "sensitive_data_request" | "device_control" | "financial_commitment" | "coercion_or_urgency";
   matchedTerm: string;
   floorProbability: number;
 }
@@ -143,6 +145,9 @@ export function detectDeterministicRisks(text: string): DeterministicRiskHit[] {
       floorProbability: 0.93,
     });
   }
+
+  const control = findRemoteControl(text);
+  if (control) hits.push({ category: "device_control", matchedTerm: control, floorProbability: 0.95 });
 
   for (const regex of COERCION_TERMS) {
     const match = text.match(regex);

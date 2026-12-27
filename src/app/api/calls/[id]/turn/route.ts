@@ -8,13 +8,14 @@ import { buildRefusal, otherSideName } from "@/domain/callScripts";
 import { evaluateFirewallVerdict } from "@/domain/firewall";
 import { computeUiPolicy, type SupportedLanguage, type TaskCategory } from "@/domain/policyEngine";
 import { LanguageCodeSchema } from "@/domain/languages";
-import { getSarvamAdapters } from "@/services/sarvam";
+import { sarvamFor } from "@/services/sarvam";
 import { relayLine } from "@/services/sarvam/fixedLine";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload";
 import { newId, nowIso } from "@/lib/utils";
+import { voiceFor } from "@/lib/voice";
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -47,7 +48,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       .where(eq(callTurns.callSessionId, callId))
       .orderBy(asc(callTurns.turnIndex));
 
-    const sarvam = getSarvamAdapters();
+    const sarvam = await sarvamFor("calls");
     const lang = call.language as SupportedLanguage;
     const weights = await getPolicyWeights(sessionId, task.category as TaskCategory);
     const policy = computeUiPolicy(weights, task.stakesScore);
@@ -171,7 +172,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
         status: verdict.action === "HARD_BLOCK" ? "BLOCKED" : "CONFIRM",
         repTurn: { ...repTurn, translatedText: repTranslatedForUser, repLanguage },
         agentTurn: null,
-        audio: null,
+        voice: null,
         firewall: {
           eventId: firewallEventRow?.id ?? null,
           action: verdict.action,
@@ -220,7 +221,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       outboundVerdict.action === "HARD_BLOCK"
         ? buildRefusal({
             language: lang,
-            riskCategory: "sensitive_data_request",
+            riskCategory: outboundVerdict.primaryCategory === "device_control" ? "device_control" : "sensitive_data_request",
             taskCategory: task.category as TaskCategory,
             amountInr: task.amountInr,
           })
@@ -243,17 +244,17 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     // The other side hears KalNahi's reply in their own language.
     const agentTranslatedForRep = await relayLine(sarvam.llm, { text: safeReplyText, speaker: "agent", otherSide, from: lang, to: repLanguage });
 
-    const synth = await sarvam.speech.synthesize({
-      text: agentTranslatedForRep ?? safeReplyText,
-      language: agentTranslatedForRep ? repLanguage : lang,
-      pace: policy.voicePace,
-    });
+    const voice = await voiceFor(
+      sessionId,
+      { text: agentTranslatedForRep ?? safeReplyText, language: agentTranslatedForRep ? repLanguage : lang, pace: policy.voicePace },
+      sarvam
+    );
 
     return NextResponse.json({
       status: "SENT",
       repTurn: { ...repTurn, translatedText: repTranslatedForUser, repLanguage },
       agentTurn: { ...agentTurn, translatedText: agentTranslatedForRep, repLanguage },
-      audio: { ...synth, fallbackText: agentTranslatedForRep ?? safeReplyText },
+      voice,
       firewall: {
         eventId: firewallEventRow?.id ?? null,
         action: verdict.action,

@@ -97,13 +97,6 @@ export interface RepSimulatorInput {
   sessionAffinityId: string;
 }
 
-export interface SpeechSynthesizeResult {
-  audioBase64: string | null;
-  mimeType: string;
-  durationMs: number;
-  mockFallback: boolean;
-}
-
 export interface SpeechTranscribeResult {
   transcript: string;
   detectedLanguage: SupportedLanguage;
@@ -198,11 +191,13 @@ export interface SarvamAdapterSuite {
       mimeType: string;
       languageHint: SupportedLanguage;
     }): Promise<SpeechTranscribeResult>;
-    synthesize(input: {
+    /** KalNahi's voice while it is being made. Null when there is none, and the browser's own voice has to read. */
+    stream(input: {
       text: string;
       language: SupportedLanguage;
       pace: number;
-    }): Promise<SpeechSynthesizeResult>;
+      signal?: AbortSignal;
+    }): Promise<ReadableStream<Uint8Array> | null>;
   };
   translate: {
     translateText(input: {

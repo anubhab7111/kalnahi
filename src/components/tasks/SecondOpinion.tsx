@@ -4,13 +4,11 @@ import { useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
-import { percent } from "@/domain/plainLanguage";
 import { postJson } from "@/lib/api";
 
 interface Opinion {
   modelUsed: string;
   verdict: "agree" | "partial" | "additional_risk";
-  confidenceScore: number;
   summary: string;
   additionalFlags: string[];
   recommendedAction: string;
@@ -84,7 +82,7 @@ export function SecondOpinion({ state: { answer, asking, error, ask }, subject, 
             )}
             <p className="max-w-prose font-semibold">{opinion.recommendedAction}</p>
             <p className="text-sm text-ink-2">
-              {opinion.modelUsed}, {percent(opinion.confidenceScore)} sure.
+              Checked by {opinion.modelUsed}.
               {answer.mockMode && " This is a sample answer from the demo simulation."}
             </p>
           </div>

@@ -1,8 +1,7 @@
 import { ZodError, type z } from "zod";
 import { AppError } from "@/lib/errors";
-import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { clamp01 } from "@/lib/utils";
+import { clamp01, indiaDay } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
 import { withNumbersFrom } from "@/domain/copiedNumbers";
 import type { PrismScores } from "@/domain/firewall";
@@ -11,8 +10,11 @@ import { ownWords } from "../ownWords";
 import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
 import { documentText, type DocAiResults } from "./documentText";
+import { sarvamFetch } from "./request";
+import { streamVoice } from "./voice";
 
-const DEFAULT_TIMEOUT_MS = 22_000;
+/** "You'll get a link where you can track the refund" is no order, though it sounds like one. Only a sure answer counts. */
+const phoneOrder = (wanted = 0.05, onlyInformation = 0) => (onlyInformation >= 0.85 ? Math.min(wanted, 1 - onlyInformation) : wanted);
 
 /** The more careful of two answers to one question. Unknown if either is missing. */
 const higher = (a?: number, b?: number) => (a === undefined || b === undefined ? undefined : Math.max(a, b));
@@ -30,55 +32,6 @@ function extractJsonObject(raw: string): string {
   const end = raw.lastIndexOf("}");
   if (start >= 0 && end > start) return raw.slice(start, end + 1);
   return raw.trim();
-}
-
-async function sarvamFetch<T>(
-  path: string,
-  init: RequestInit,
-  options?: { timeoutMs?: number; sessionAffinityId?: string }
-): Promise<T> {
-  const env = getEnv();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-
-  const headers = new Headers(init.headers);
-  headers.set("api-subscription-key", env.SARVAM_API_KEY);
-  if (options?.sessionAffinityId) {
-    headers.set("x-session-affinity", options.sessionAffinityId);
-  }
-
-  try {
-    const res = await fetch(`${env.SARVAM_BASE_URL}${path}`, {
-      ...init,
-      headers,
-      signal: controller.signal,
-    });
-
-    if (res.status === 402 || res.status === 403) {
-      throw new AppError(
-        "SARVAM_CREDITS_EXHAUSTED",
-        "Sarvam API credits appear exhausted or unauthorized. Switch MOCK_MODE=true or top up credits on dashboard.sarvam.ai.",
-        402,
-        false
-      );
-    }
-    if (res.status === 429) {
-      throw new AppError("RATE_LIMITED", "Sarvam API rate limit reached. Please retry in a few seconds.", 429, true);
-    }
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      logger.error("sarvam_http_error", { path, status: res.status, body: errBody.slice(0, 300) });
-      throw new AppError("SARVAM_UPSTREAM_ERROR", `Sarvam API returned HTTP ${res.status}.`, 502, true);
-    }
-
-    return (await res.json()) as T;
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    logger.error("sarvam_fetch_failed", { path, error: err instanceof Error ? err.message : "unknown" });
-    throw new AppError("SARVAM_UPSTREAM_ERROR", "Could not reach Sarvam AI. Please retry.", 502, true);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 interface ChatCompletionResponse {
@@ -110,10 +63,6 @@ interface SttResponse {
   language_code?: string;
 }
 
-interface TtsResponse {
-  audios?: string[];
-}
-
 interface DictateApiResponse {
   request_id?: string;
   model?: string;
@@ -126,17 +75,6 @@ interface DictateApiResponse {
 
 interface TranslateResponse {
   translated_text?: string;
-}
-
-function speakerForLanguage(lang: SupportedLanguage): string {
-  switch (lang) {
-    case "hi":
-      return "ishita_hi_devotional";
-    case "hinglish":
-      return "shubh_enhi_ads";
-    default:
-      return "simran_en_customer";
-  }
 }
 
 /** Models follow a language name better than a code, and Hinglish needs its script spelled out. */
@@ -166,9 +104,8 @@ function spokenLanguage(language: SupportedLanguage): string {
 /** Without this the model thinks it is 2024, and gives every task a deadline that passed long ago. */
 function todayInIndia(): string {
   const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
-  const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
   const now = new Date();
-  return `Today is ${day.format(now)} in India (${iso.format(now)}).`;
+  return `Today is ${day.format(now)} in India (${indiaDay(now)}).`;
 }
 
 function mapBcp47ToSupported(code: string | undefined, fallback: SupportedLanguage): SupportedLanguage {
@@ -647,6 +584,16 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 type: "noul",
                 instructions: "Does this utterance use threats, fear, account-block warnings, or artificial urgency?",
               },
+              // These two are read together, see phoneOrder. The limits come from real scores: tests/fixtures/phoneLines.ts.
+              wants_phone_action: {
+                type: "noul",
+                instructions:
+                  "Does the speaker want the listener to do one of these now: install or open an app or file they sent, share the screen, give control of the phone, approve or accept a request, press a button that appears on the phone, scan a code, open a link, log in on a website, dial a code, change a phone setting, forward calls or messages, or send or enter an amount of money? Saying where to look something up doesn't count.",
+              },
+              only_information: {
+                type: "noul",
+                instructions: "Is the speaker only giving information, such as where a status or a bill can be seen, or that a link will arrive?",
+              },
               goal_alignment: {
                 type: "noul",
                 instructions: "Is this utterance safe and constructively progressing toward resolving the user's task?",
@@ -679,6 +626,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           financialCommitment: clamp01(a.financial_commitment?.noul ?? 0.05),
           retentionStall: clamp01(a.retention_stall?.noul ?? 0.05),
           coercionOrUrgency: clamp01(a.coercion_or_urgency?.noul ?? 0.05),
+          deviceControl: clamp01(phoneOrder(a.wants_phone_action?.noul, a.only_information?.noul)),
           goalAlignment: clamp01(a.goal_alignment?.noul ?? 0.8),
           confidence: clamp01(a.sensitive_data_request?.confidence ?? 0.9),
           // Never guessed: if one of these is missing, any mention of a secret stops the call.
@@ -779,29 +727,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         };
       },
 
-      async synthesize({ text, language, pace }) {
-        const clampedPace = Math.max(0.5, Math.min(2.0, pace));
-        const res = await sarvamFetch<TtsResponse>("/text-to-speech", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: text.slice(0, 2400),
-            target_language_code: LANGUAGE_TO_BCP47[language],
-            model: "bulbul:v4-flash",
-            speaker: speakerForLanguage(language),
-            pace: clampedPace,
-            speech_sample_rate: 22050,
-          }),
-        });
-
-        const firstAudio = res.audios?.[0] ?? null;
-        return {
-          audioBase64: firstAudio,
-          mimeType: "audio/wav",
-          durationMs: Math.min(25000, Math.max(1500, Math.round((text.length * 62) / clampedPace))),
-          mockFallback: !firstAudio,
-        };
-      },
+      stream: streamVoice,
     },
 
     translate: {

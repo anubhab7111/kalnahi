@@ -216,6 +216,27 @@ describe("What Prism says about a line on a call", () => {
     expect((await ask({ [given]: { noul: 0.02 } })).asksForAction).toBeUndefined();
   });
 
+  describe("about the phone", () => {
+    it("asks whether something is to be done on it, and whether the line is only information", async () => {
+      await ask({});
+      expect(questions.wants_phone_action?.instructions).toMatch(/share the screen.*approve.*scan.*open a link.*dial a code.*forward/);
+      expect(questions.only_information?.instructions).toMatch(/a link will arrive/);
+    });
+
+    it("believes the first answer", async () => {
+      expect((await ask({ wants_phone_action: { noul: 0.96 }, only_information: { noul: 0.2 } })).deviceControl).toBe(0.96);
+    });
+
+    // "You'll get a link by SMS where you can track the refund" scored 0.93 on the first question.
+    it("doesn't take a tracking link for an order", async () => {
+      expect((await ask({ wants_phone_action: { noul: 0.93 }, only_information: { noul: 0.95 } })).deviceControl).toBeCloseTo(0.05);
+    });
+
+    it("isn't talked out of it by an answer that is less than sure", async () => {
+      expect((await ask({ wants_phone_action: { noul: 0.96 }, only_information: { noul: 0.7 } })).deviceControl).toBe(0.96);
+    });
+  });
+
   it("leaves an answer out when Prism didn't give it, instead of filling in a harmless one", async () => {
     const scores = await ask({ sensitive_data_request: { noul: 0.03 } });
     expect(scores.goesAheadWithoutSecret).toBeUndefined();
