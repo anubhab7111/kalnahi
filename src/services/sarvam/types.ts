@@ -139,10 +139,18 @@ export interface SarvamAdapterSuite {
     generateDraft(input: DraftGenerationInput): Promise<DraftGenerationResult>;
     generateCallReply(input: CallReplyInput): Promise<string>;
     generateRepTurn(input: RepSimulatorInput): Promise<string>;
+    /** Says one line of a call again, in the language of the side that listens. */
+    interpretLine(input: {
+      text: string;
+      speaker: "agent" | "rep";
+      otherSide: string | null;
+      language: SupportedLanguage;
+    }): Promise<string>;
     summarizeCallOutcome(input: {
       taskTitle: string;
       language: SupportedLanguage;
-      history: Array<{ speaker: string; text: string }>;
+      /** `stopped` marks a line that KalNahi didn't answer until the person had decided. */
+      history: Array<{ speaker: string; text: string; stopped?: boolean }>;
     }): Promise<{ outcomeSummary: string }>;
   };
   tokenFactory: {

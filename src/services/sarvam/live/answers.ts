@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sameCompany } from "@/domain/sameCompany";
 import type { DraftGenerationResult, ParsedDocumentResult, TaskDecompositionResult } from "../types";
 
 /**
@@ -45,12 +46,13 @@ const link = z.object({
   sourceTempKey: text,
   targetTempKey: text,
   relationType: z.enum(["depends_on", "shares_entity", "same_vendor", "follow_up_for"]).catch("shares_entity"),
-  sharedEntity: z.record(z.string()).catch({}),
+  sharedWords: optionalText,
 });
 
 /** A message is sent as it is, so one with a blank such as [Your Name] or [accept / reject] is no use. */
 const complete = (s: string | null) => !/\[[^\]]+\]/.test(s ?? "");
-const unsigned = (s: string) => s.replace(/\s*\n\s*\[[^\]\n]+\]\s*$/, "");
+/** KalNahi doesn't know the person's name, so 105B signs with "You" or "I" now and then. */
+const unsigned = (s: string) => s.replace(/\s*\n\s*\[[^\]\n]+\]\s*$/, "").replace(/(?:\s*\n\s*|,[ \t]+)(?:you|i|your name)[.,]?\s*$/i, "");
 const message = z.object({ subject: optionalText.refine(complete).catch(null), body: text.transform(unsigned).refine(complete) });
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
@@ -99,8 +101,12 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 /**
  * The last day that is still in time. 105B reads a deadline well but can't count: on a Saturday it took "by Friday"
  * for the day before, and "before March" for 31 March. So it only says what the words name, and this counts.
+ * "Before 28 December" on a bill that is due on the 28th is that last day (`printed`), and not the day before.
  */
-function lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.output<typeof task>, "dueWords" | "dueBefore" | "dueWeekday" | "dueDate">) {
+function lastDayInTime(
+  { dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.output<typeof task>, "dueWords" | "dueBefore" | "dueWeekday" | "dueDate">,
+  printed?: string | null
+) {
   const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()));
   const weekday = WEEKDAYS.indexOf(dueWeekday?.toLowerCase() ?? "");
   let named = new Date(dueDate?.length === 7 ? `${dueDate}-01` : (dueDate ?? NaN));
@@ -114,16 +120,17 @@ function lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }: Pick<z.outp
     named = lasts = new Date(today.getTime() + ((weekday - today.getUTCDay() + 7) % 7 || 7) * DAY_MS);
   }
   if (Number.isNaN(named.getTime())) return null;
-  return (dueBefore ? new Date(named.getTime() - DAY_MS) : lasts).toISOString();
+  const isPrinted = named.toISOString().slice(0, 10) === printed?.slice(0, 10);
+  return (dueBefore && !isPrinted ? new Date(named.getTime() - DAY_MS) : lasts).toISOString();
 }
 
 /**
- * A plan made from this note and document. Left to itself, 105B gives almost every task a deadline,
- * so it has to quote the words that name one, and a deadline without real words is dropped.
+ * A plan made from this note and document. Left to itself, 105B gives almost every task a deadline, and any two
+ * tasks a reason to belong together, so it has to quote the words that say so. Without real words, both are dropped.
  */
-export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
+export const planFrom = (source: string, printed?: string | null): Shape<TaskDecompositionResult> => {
   const named = (words: string | null) => words !== null && squash(source).includes(squash(words));
-  return z.object({
+  const plan = z.object({
     tasks: z
       .array(
         task.transform(({ dueWords, dueBefore, dueWeekday, dueDate, ...t }) => {
@@ -131,7 +138,7 @@ export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
           const nextAction = t.nextAction || (t.steps[0]?.title ?? t.title);
           return {
             ...t,
-            dueDate: named(dueWords) ? lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }) : null,
+            dueDate: named(dueWords) ? lastDayInTime({ dueWords, dueBefore, dueWeekday, dueDate }, printed) : null,
             memorySummary,
             nextAction,
             spokenScript: t.spokenScript || `${memorySummary} ${nextAction}`,
@@ -145,6 +152,17 @@ export const planFrom = (source: string): Shape<TaskDecompositionResult> => {
       .catch([])
       .transform((links) => links.flatMap((l) => link.safeParse(l).data ?? [])),
   });
+  return plan.transform(({ tasks, links }) => {
+    const company = (tempKey: string) => tasks.find((t) => t.tempKey === tempKey)?.vendorName ?? null;
+    return {
+      tasks,
+      links: links.map(({ relationType, sharedWords, ...pair }): TaskDecompositionResult["links"][number] => {
+        if (sameCompany(company(pair.sourceTempKey), company(pair.targetTempKey))) return { ...pair, relationType: "same_vendor", sharedEntity: {} };
+        if (!named(sharedWords)) return { ...pair, relationType: "shares_entity", sharedEntity: {} };
+        return { ...pair, relationType, sharedEntity: { contextNote: `Both are about “${sharedWords}”` } };
+      }),
+    };
+  });
 };
 
 export const MESSAGE: Shape<DraftGenerationResult> = message;
@@ -155,28 +173,50 @@ export const rewriteOf = (current: string): Shape<DraftGenerationResult> =>
 
 export const CALL_SUMMARY: Shape<{ outcomeSummary: string }> = z.object({ outcomeSummary: text });
 
-/** The page prints facts and warnings as text, so a nested list or a missing value is left out. */
-export const DOCUMENT_FACTS: Shape<Omit<ParsedDocumentResult, "rawTextPreview">> = z.object({
-  docType: z.enum(["bill", "notice", "receipt", "medical", "insurance", "general"]).catch("general"),
-  vendorName: optionalText,
-  referenceId: optionalText,
-  amountInr: rupees,
-  dueDate: day,
-  extractedFields: z
-    .record(z.unknown())
-    .catch({})
-    .transform((fields) =>
-      Object.fromEntries(
-        Object.entries(fields).flatMap(([name, value]): Array<[string, string]> => {
-          const shown = optionalText.parse(value);
-          return shown === null ? [] : [[name, shown]];
-        })
-      )
-    ),
-  redFlags: z
-    .array(z.unknown())
-    .catch([])
-    .transform((flags) => flags.flatMap((flag) => text.safeParse(flag).data ?? [])),
-  plainSummary: text,
-  ocrConfidence: score(1, 0),
-});
+const ZERO = /^\D*0+(?:\.0+)?$/;
+
+/**
+ * Something wrong on a paper, with the rupees or the last day that it's about. 105B likes a full list, and pads it
+ * with "the bill is unpaid" and "the discharge summary costs ₹0.00". What costs nothing is left out.
+ */
+const problem = z
+  .object({ rupees: z.unknown(), lastDay: day, problem: text })
+  .transform((flag) => (rupees.parse(flag.rupees) !== null || (flag.lastDay && !ZERO.test(String(flag.rupees))) ? flag.problem : null));
+
+/** Only these make offers. On a bill 105B makes one up: "if you pay, you lose the right to complain". */
+const CAN_OFFER: ReadonlySet<string> = new Set(["notice", "insurance", "general"]);
+
+export const DOCUMENT_FACTS: Shape<Omit<ParsedDocumentResult, "rawTextPreview">> = z
+  .object({
+    docType: z.enum(["bill", "notice", "receipt", "medical", "insurance", "general"]).catch("general"),
+    vendorName: optionalText,
+    referenceId: optionalText,
+    toPay: rupees,
+    paidOrClaimed: rupees,
+    dueDate: day,
+    // The page prints these as text, so a nested list or a missing value is left out.
+    extractedFields: z
+      .record(z.unknown())
+      .catch({})
+      .transform((fields) =>
+        Object.fromEntries(
+          Object.entries(fields).flatMap(([name, value]): Array<[string, string]> => {
+            const shown = optionalText.parse(value);
+            return shown === null ? [] : [[name, shown]];
+          })
+        )
+      ),
+    redFlags: z
+      .array(z.unknown())
+      .catch([])
+      .transform((flags) => flags.flatMap((flag) => problem.safeParse(flag).data ?? []).slice(0, 4)),
+    whatItIs: text,
+    whatToCheck: optionalText,
+    lostByAgreeing: optionalText,
+    ocrConfidence: score(1, 0),
+  })
+  .transform(({ toPay, paidOrClaimed, whatItIs, whatToCheck, lostByAgreeing, ...facts }) => {
+    // Left to itself, the summary repeats the sender: "You must accept the voucher within 3 days."
+    const next = (CAN_OFFER.has(facts.docType) && lostByAgreeing) || whatToCheck;
+    return { ...facts, amountInr: toPay ?? paidOrClaimed, plainSummary: next ? `${whatItIs} ${next}` : whatItIs };
+  });

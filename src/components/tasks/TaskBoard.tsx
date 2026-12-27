@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Struck } from "@/components/ui/Struck";
-import { RELATION_LABELS } from "@/domain/plainLanguage";
+import { describeLink } from "@/domain/plainLanguage";
 import { isSample } from "@/domain/samples";
 import { groupLinkedTasks } from "@/domain/taskGroups";
 import { cn } from "@/lib/utils";
 import { SampleTag } from "./SampleTag";
 import { TaskCard } from "./TaskCard";
-import { parseJson, type Task, type Workspace } from "./types";
+import type { Task, Workspace } from "./types";
 
 interface TaskBoardProps {
   data: Workspace;
@@ -87,11 +87,9 @@ export function TaskBoard({ data, newIds, onSilent }: TaskBoardProps) {
   );
 }
 
+/** With three tasks, what two of them share isn't why all three are here. */
 function linkNote(group: Task[], data: Workspace): string {
   const ids = new Set(group.map((t) => t.id));
   const link = data.links.find((l) => ids.has(l.sourceTaskId) && ids.has(l.targetTaskId));
-  if (!link) return "";
-  const note = parseJson<{ contextNote?: unknown }>(link.sharedEntityJson, {}).contextNote;
-  const text = typeof note === "string" && note.trim() ? note.trim() : (RELATION_LABELS[link.relationType] ?? "These belong together");
-  return /[.!?]$/.test(text) ? text : `${text}.`;
+  return `${group.length === 2 && link ? describeLink(link) : "Came from the same note"}.`;
 }

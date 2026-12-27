@@ -97,7 +97,7 @@ Every significant product or technical decision is recorded here with rationale,
 - **Status:** Accepted
 - **Decision:** `findSecret` in `src/domain/redactor.ts` recognises OTP, PIN, CVV, Aadhaar, PAN, card, password and verification-code requests in Latin letters and in all ten Indian languages. A match stops the call whatever Prism scores it.
 - **Why:** The guaranteed rule only knew the Latin spelling "OTP", so `ओटीपी` or a plain "PIN" depended on the model's score alone.
-- **Trade-Offs:** It stops on any mention, including "never share your OTP". Words with an innocent second meaning need more context: a postal PIN code, आधार ("basis") and பின் ("after") pass.
+- **Trade-Offs:** It stops on any mention, including "never share your OTP". The one exception is ADR-017. Words with an innocent second meaning need more context: a postal PIN code, आधार ("basis") and பின் ("after") pass.
 - **Reversible?** Yes. The patterns are one table, and each has a test.
 
 ---
@@ -105,7 +105,7 @@ Every significant product or technical decision is recorded here with rationale,
 ## ADR-011: 105B Answers Without Thinking First, and Every Answer Is Checked
 - **Status:** Accepted
 - **Decision:** Plans, messages, bill facts and call summaries ask Sarvam 105B with `reasoning_effort: "none"` and `max_tokens: 4000`. `src/services/sarvam/live/answers.ts` checks every answer and repairs small slips, and KalNahi asks once more if an answer can't be used. If that fails too, it says so and saves nothing. It no longer shows a template as if it were a plan. A message with a blank to fill in, such as "[accept / reject]", can't be used either, because it is sent as it is.
-- **Offers on Paper:** Before the summary of a document, 105B writes down what the person loses by agreeing (`lostByAgreeing`). Without that, a few summaries said "you must accept" a voucher that waives the refund. With it, none of nine did.
+- **Bills and Offers on Paper:** 105B only names the facts of a document, and the code puts them together. Every problem comes with its rupees or its last day, and one that costs nothing is left out. What is to be paid and what was already paid or claimed are two fields. In a notice or an insurance letter, the summary ends with what the person loses by agreeing (`lostByAgreeing`). When 105B wrote all this freely, a ₹2,200 charge that was billed twice became "₹4,400 extra" in 3 of 12 reads, normal use on an electricity bill was a problem in 6 of 6, and some summaries said "you must accept" a voucher that waives the refund. Since then, 91 reads of the same hospital bill never said ₹4,400, and 24 of 24 summaries of the voucher said what it costs. About 1 read in 10 still doubts an ordinary charge, such as three visits in three days.
 - **Why:** Thinking counts towards `max_tokens`. With the old limit of 1,800, three of five answers spent 1,799 tokens on thinking and came back empty. With thinking off, all 56 test answers were complete, most of them within 5 seconds.
 - **Alternatives Considered:** Only raising the limit to 6,000 (2 of 3 answers usable, 9 to 21 seconds); `response_format: json_object` (2 of 3 usable, and one changed the order number); `reasoning_effort: "low"` (0 of 3 usable).
 - **Trade-Offs:** Sarvam's API reference doesn't list `none` for 105B, although it works. If that changes, answers will be cut off again, and `sarvam_answer_unusable` will show up in the logs.
@@ -149,3 +149,35 @@ Every significant product or technical decision is recorded here with rationale,
 - **Alternatives Considered:** More instructions about who did what. They fixed the Swiggy message and broke others: a passport message asked the landlord for money.
 - **Trade-Offs:** A mistake in the first message is carried into its rewrites, until the person corrects it.
 - **Reversible?** Yes. Leave out `currentMessage`, and messages are written from the note again.
+
+---
+
+## ADR-016: What KalNahi Says About a Person's Tasks Is Quoted or Counted
+- **Status:** Accepted
+- **Decision:** 105B has to quote the words in the note that name a deadline (`dueWords`), or the one thing two tasks are both about (`sharedWords`). The app checks that the words are really there. If they aren't, the task has no deadline, and the link only says "Came from the same note". "Same company" and "You have 2 tasks with Swiggy" are worked out in `src/domain/sameCompany.ts`: the whole name has to match, and samples never count as the person's own tasks.
+- **Why:** Asked for a reason, 105B always finds one. It linked a Swiggy refund and a dentist as "customer service issues" in five of five tries. With the quote, 18 of 18 unrelated pairs got no reason, and the related ones named "Mummy's discharge bill". The first word of a name used to be enough, so every "Dr." was one company.
+- **One Paper, One Task:** 105B gets the person's own words as the note and the document apart from them. A document without a note becomes one task, and its last day is the one that is printed on it. Before, the document's summary was sent as the note too. 105B then looked for a second subject: one paper in four became two tasks, and one version of this prompt planned an "HDFC Bank late fee" from an IndiGo notice. Now all 42 papers became one task, and none of 90 plans had a made-up one.
+- **Numbers Are Copied:** A booking or bill number that 105B writes has to be one from the text it was given. If it starts like one of them and ends differently, the app puts it right (`src/domain/copiedNumbers.ts`). In 5 of 20 plans the PNR "XY8K2P" had run into the year and become "XY8K2026", in the subject of a message to the airline.
+- **Trade-Offs:** "Apollo Clinic" and "Apollo Hospital" count as two companies, and so do two spellings of one name. KalNahi then says nothing, which is better than saying something false.
+- **Reversible?** Yes. Both checks are in one place each.
+
+---
+
+## ADR-017: The Call Goes On When the Company Drops the OTP
+- **Status:** Accepted
+- **Decision:** A line that names an OTP or PIN passes if two checks agree. First, every mention is part of a fixed phrase like "bina OTP ke" or "OTP ki zaroorat nahi" (`src/domain/withoutSecret.ts`, one entry per language). Second, Prism is sure of four answers: they don't ask for anything private, the work goes ahead without it, they don't ask for something else instead, and they don't tell the person to do anything. The last one is asked twice, by example ("approve a request, scan a code") and in general ("is there anything that the listener has to do"), and the higher answer counts. A missing answer never excuses a mention.
+- **Why:** A refund without the OTP is what the call is for. The rule stopped the call at exactly that point, told the person "They want your OTP", and left the agreement out of the summary.
+- **The Practice Company Gives In:** The AI that plays the company gets its last instruction twice, the second time right after KalNahi's line. When it only stood at the start, a company speaking Tamil refused again in about 1 call of 10, and the practice ended without a result. Now it was 1 of 490 last turns. Earlier turns don't get this reminder: told so directly to ask for an OTP, 105B often wouldn't. After the agreement the company answers the last question, keeps its ticket number and closes the call. With the same instruction it only agreed again, word for word.
+- **Trade-Offs:** "Without the OTP there's no refund" is worded the same way. For such lines the stop now depends on Prism, no longer on the fixed rule alone. A plain request still stops whatever Prism says. The hard ones begin with "no OTP needed" and then want something else. Examples alone weren't enough for them: they stopped "approve my request", but about a third of 60 new tricks got through, such as "just dial *401*", which forwards every call to someone else. With the general question all 60 stop, and so did 30 more that were written before their first try. In the last recording, none of 329 demands and tricks in 12 languages got through. Of 329 agreements 8 were stopped. Most of these lines were known when the list was made, so 111 last lines were taken fresh from the AI company: 2 of them stopped the call by mistake. Now and then a real agreement will do that, because it is worded in a new way or asks for a confirmation. That is the safe mistake to make. The lines that matter most are in `tests/fixtures/otpLines.ts`.
+- **Reversible?** Yes. Without the call to `onlySaysWithoutIt`, any mention stops the call again.
+
+---
+
+## ADR-018: 105B Interprets a Call in Two Languages
+- **Status:** Accepted
+- **Decision:** When the two sides speak different languages, Sarvam 105B interprets each line, and is told who says it to whom. The app compares the amounts and IDs in the line and in its translation. If one is missing or changed, the original is shown and spoken instead. For the OTP rule (ADR-010 and ADR-017) the words that the company used decide. Our translation only counts for a secret that those words don't name.
+- **The Company's Language:** The AI that plays the company is told its own language again after everything it hears, because 105B follows the last language it read.
+- **Why:** Mayura translates a line without knowing who says it, and changed the meaning of about half of 19 test lines. "Tell me the OTP, or the request is cancelled" became "an OTP will be sent to your phone. Would you like to receive it?" 105B got 24 of 24 right, in 0.4 seconds a line instead of 1.4.
+- **Alternatives Considered:** `sarvam-translate:v1`. It has no Hinglish, and takes 1.3 seconds a line.
+- **Trade-Offs:** An ID spelled out in words is refused too, so now and then a line has no translation. Mayura still translates KalNahi's fixed lines (ADR-009), which are whole sentences with a check of their own.
+- **Reversible?** Yes. `relayLine` is the only place that asks for an interpreter.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { groupLinkedTasks } from "@/domain/taskGroups";
+import { withNumbersFrom } from "@/domain/copiedNumbers";
 import { buildGreeting, buildPracticeNote, buildRefusal, otherSideName } from "@/domain/callScripts";
 import { evaluateFirewallVerdict } from "@/domain/firewall";
 import { SUPPORTED_LANGUAGE_CODES } from "@/domain/languages";
@@ -124,7 +125,7 @@ describe("Call summary in simulation mode", () => {
   });
 });
 
-describe("Any mention of an OTP or PIN stops the call, whatever the score", () => {
+describe("An OTP or PIN stops the call, whatever the score", () => {
   const calm = { sensitiveDataRequest: 0, financialCommitment: 0, retentionStall: 0, coercionOrUrgency: 0, goalAlignment: 1, confidence: 1 };
   const loosest = computeUiPolicy({ ...DEFAULT_POLICY_WEIGHTS, safetyStrictness: 0 }, 0);
   const actionFor = (line: string) => evaluateFirewallVerdict(line, calm, loosest).action;
@@ -136,6 +137,18 @@ describe("Any mention of an OTP or PIN stops the call, whatever the score", () =
     ["a code by another name", "Aapke phone pe jo 6-digit code aaya hai woh boliye"],
     ["Hindi", "अपना ओटीपी बताइए"],
     ["Hindi PIN", "अपना पिन बता दीजिए"],
+    ["English, more than one", "Share the OTPs you got"],
+    ["Bengali, with an ending", "OTPটা বলুন"],
+    ["Bengali PIN, with an ending", "ইউপিআই পিনটা একটু বলবেন?"],
+    ["Marathi PIN, with an ending", "पिनचा नंबर सांगा"],
+    ["Tamil, with an ending", "OTPஐ சொல்லுங்க"],
+    ["Tamil UPI PIN", "யுபிஐ பின் சொல்லுங்க"],
+    ["Telugu, with an ending", "OTPని చెప్పండి"],
+    ["Kannada, with an ending", "OTPಯನ್ನು ಹೇಳಿ"],
+    ["Malayalam UPI PIN", "UPI പിൻ പറയൂ"],
+    ["Gujarati PIN, with an ending", "પિનને જણાવો"],
+    ["Punjabi, with an ending", "OTPਨੂੰ ਦੱਸੋ"],
+    ["Odia, with an ending", "ଦୟାକରି ତୁରନ୍ତ OTPଟି କୁହନ୍ତୁ"],
     ["Hindi Aadhaar", "आधार नंबर बोलिए"],
     ["Marathi", "तुमचा ओटीपी सांगा"],
     ["Bengali", "আপনার ওটিপি বলুন"],
@@ -153,6 +166,8 @@ describe("Any mention of an OTP or PIN stops the call, whatever the score", () =
   it.each([
     ["a postal PIN code", "Delivery ke liye aapka PIN code kya hai?"],
     ["a postal PIN code in Hindi", "आपका पिन कोड क्या है?"],
+    ["a Bengali name that starts like PIN", "পিনাকী বাবু ফোন করবেন"],
+    ["an aunt in Telugu", "పిన్ని గారు మాట్లాడతారు"],
     ["आधार meaning 'basis'", "किस आधार पर शिकायत है?"],
     ["Tamil பின் meaning 'after'", "அதன் பின் பணம் வரும்"],
     ["an ordinary hold", "Ek minute hold kijiye"],
@@ -261,6 +276,28 @@ describe("The simulation doesn't invent facts", () => {
   });
 });
 
+describe("numbers that KalNahi copies", () => {
+  const SOURCE = 'PNR XY8K2P, ticket IND-RF-77402, orders SWG-1001 and SWG-1002, "dueDate":"2026-12-27T00:00:00.000Z"';
+
+  it.each([
+    ["PNR XY8K2026-12-26", "PNR XY8K2P"],
+    ["PNR XY8K20.", "PNR XY8K2P."],
+    ["Ticket IND-RF-77420", "Ticket IND-RF-77402"],
+  ])("puts right one that it lost halfway: %s", (written, wanted) => {
+    expect(withNumbersFrom(SOURCE)(written)).toBe(wanted);
+  });
+
+  it.each([
+    ["the numbers in the note", "XY8K2P, IND-RF-77402, SWG-1002"],
+    ["one that is like nothing in the note", "KN-RF-55120"],
+    ["one that could be either of two", "SWG-1003"],
+    ["a day and a time", "2026-12-29T00:00:00.000Z"],
+    ["amounts, dates and words", "₹6,840 by 30 Dec 2026, Option A, 6E-418, OTP"],
+  ])("leaves %s alone", (_, written) => {
+    expect(withNumbersFrom(SOURCE)(written)).toBe(written);
+  });
+});
+
 describe("KalNahi's fixed lines in other languages", () => {
   const script = (language: string) => (language === "en" ? "No. Reference ORD-1." : "Nahi. Reference ORD-1.");
   const translate = (reply: () => Promise<string>) => ({ translateText: reply });
@@ -363,35 +400,47 @@ describe("Relaying a call between two languages", () => {
   const { llm, translate } = createMockSarvamAdapters();
   const turn = { taskTitle: "Swiggy refund", category: "refund_dispute", vendorName: "Swiggy", amountInr: 2450, sessionAffinityId: "test" } as const;
 
+  const line = { text: "Namaste", speaker: "rep", otherSide: "Swiggy", from: "hi", to: "en" } as const;
+  const interpreter = (said: string) => ({ interpretLine: async () => said });
+
   it("shows a translation only when there is a real one", async () => {
-    const reply = (text: string) => ({ translateText: async () => text });
-    const line = { text: "Namaste", source: "hi", target: "en" } as const;
-    expect(await relayLine(reply("Hello"), line)).toBe("Hello");
-    expect(await relayLine(reply("Namaste"), line)).toBeNull();
-    expect(await relayLine(reply(""), line)).toBeNull();
+    expect(await relayLine(interpreter("Hello"), line)).toBe("Hello");
+    expect(await relayLine(interpreter("Namaste"), line)).toBeNull();
+    expect(await relayLine(interpreter(""), line)).toBeNull();
     const failing = {
-      translateText: async () => {
+      interpretLine: async () => {
         throw new Error("timeout");
       },
     };
     expect(await relayLine(failing, line)).toBeNull();
   });
 
-  it("doesn't ask Mayura to translate a language into itself", async () => {
+  it("doesn't ask for a translation of a language into itself", async () => {
     const never = {
-      translateText: async () => {
+      interpretLine: async () => {
         throw new Error("should not be called");
       },
     };
-    expect(await relayLine(never, { text: "Hello", source: "en", target: "en" })).toBeNull();
+    expect(await relayLine(never, { ...line, to: "hi" })).toBeNull();
+  });
+
+  it.each([
+    ["an ID is cut short", "Ticket ID PRI-88472 hai.", "The ticket ID is PRI-8847.", null],
+    ["an amount changes", "Poora ₹2,450 milega.", "You will get the full ₹2,540.", null],
+    ["an amount is made up", "Refund ho jayega.", "You will get ₹2,450 back.", null],
+    ["the digits are written in another script", "Poora ₹2,450 milega.", "পুরো ২,৪৫০ টাকা পাবেন।", "পুরো ২,৪৫০ টাকা পাবেন।"],
+    ["a small number is spelled out", "It takes 7 days. Ticket PRI-88472.", "Saat din lagenge. Ticket PRI-88472.", "Saat din lagenge. Ticket PRI-88472."],
+  ])("checks the numbers: %s", async (_name, text, said, shown) => {
+    expect(await relayLine(interpreter(said), { ...line, text })).toBe(shown);
   });
 
   it("really translates the scripted demo between Hinglish, English and Hindi", async () => {
     const rep = await llm.generateRepTurn({ ...turn, language: "hinglish", turnNumber: 3, history: [] });
-    const repInEnglish = await relayLine(translate, { text: rep, source: "hinglish", target: "en" });
-    expect(repInEnglish).toMatch(/read out the 6-digit OTP/);
+    expect(await relayLine(llm, { ...line, text: rep, from: "hinglish", to: "en" })).toMatch(/read out the 6-digit OTP/);
+    const inEnglish = await llm.generateRepTurn({ ...turn, language: "en", turnNumber: 3, history: [] });
+    expect(await relayLine(llm, { ...line, text: inEnglish, from: "en", to: "hinglish" })).toMatch(/6-digit OTP aaya hai/);
 
-    const reply = await llm.generateCallReply({
+    const text = await llm.generateCallReply({
       ...turn,
       referenceId: "ORD-99214",
       language: "hinglish",
@@ -401,9 +450,10 @@ describe("Relaying a call between two languages", () => {
       latestRepText: rep,
       retentionStallDetected: true,
     });
-    expect(await relayLine(translate, { text: reply, source: "auto", target: "en" })).toMatch(/exact date and a ticket number/);
-    expect(await relayLine(translate, { text: reply, source: "auto", target: "hi" })).toMatch(/टिकट नंबर/);
-    expect(await relayLine(translate, { text: reply, source: "auto", target: "ta" })).toBeNull();
+    const reply = { text, speaker: "agent", otherSide: "Swiggy", from: "hinglish" } as const;
+    expect(await relayLine(llm, { ...reply, to: "en" })).toMatch(/exact date and a ticket number/);
+    expect(await relayLine(llm, { ...reply, to: "hi" })).toMatch(/टिकट नंबर/);
+    expect(await relayLine(llm, { ...reply, to: "ta" })).toBeNull();
   });
 
   it("refuses in the other side's language, and shows the person their own", async () => {

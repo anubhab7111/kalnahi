@@ -70,7 +70,7 @@ Every Sarvam step finishes before the first row is written, so a note is saved w
 Returns full task detail: extracted document data, linked sibling tasks, ordered steps, drafts, memory card, call sessions summary, and computed `taskUiPolicy` + adaptation trace.
 
 ### `PATCH /api/tasks/[id]`
-Updates `status`, `dueDate`, or triggers `snooze` (automatically increments `snooze_count` and emits an implicit `reminder_snoozed` signal to the Adaptive Policy Engine!).
+Updates `status`, `dueDate`, or triggers `snooze` (moves the due date one day later, or to tomorrow if the task is late or has no date, increments `snooze_count` and emits an implicit `reminder_snoozed` signal to the Adaptive Policy Engine!).
 
 ### `PATCH /api/tasks/[id]/steps/[stepId]`
 Marks step complete/incomplete and refreshes the task's `memory_cards` summary automatically.
@@ -101,6 +101,7 @@ Accepts `multipart/form-data` (audio blob) OR `application/json` (`{ repText?, a
   - `retention_stall`
   - `coercion_or_urgency`
   - `goal_alignment`
+  - `goes_ahead_without_secret`, `asks_for_something`, `asks_for_action` and `has_to_do_something`, which tell "I'll do it without the OTP" from "without the OTP there's no refund" and "no OTP needed, just approve my request" (ADR-017)
 - **Firewall Gate Logic (threshold pulled dynamically from Adaptive Policy Engine!):**
   - If `sensitive_data_request >= hardBlockThreshold` OR `coercion_or_urgency >= hardBlockThreshold` → **HARD_BLOCK** (no outbound reply sent; logs `firewall_events`; returns user resolution choices).
   - Else if any risk >= `confirmThreshold` → **ASK_USER** (holds drafted reply for 1-tap approval).

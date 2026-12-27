@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PreferenceLine } from "@/components/adaptive/PreferenceLine";
 import { AppHeader } from "@/components/AppHeader";
-import { parseJson } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import type { FirewallAction, FirewallRiskCategory } from "@/domain/firewall";
@@ -22,7 +21,7 @@ import {
 import type { ComputedUiPolicy, FeedbackSignalType, PolicyWeights, TaskCategory } from "@/domain/policyEngine";
 import { useAdaptivePolicy } from "@/hooks/useAdaptivePolicy";
 import { request } from "@/lib/api";
-import { cn, formatWhen } from "@/lib/utils";
+import { cn, formatWhen, parseJson } from "@/lib/utils";
 
 interface Profile extends PolicyWeights {
   id: string;

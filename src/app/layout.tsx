@@ -3,7 +3,7 @@ import "./globals.css";
 
 const TITLE = "KalNahi: not tomorrow, today";
 const DESCRIPTION =
-  "Type it, say it or drop the bill. KalNahi reads the paperwork, writes the message and makes the call in 10 Indian languages. It never gives out your OTP.";
+  "Type it, say it or drop the bill. KalNahi reads the paperwork, writes the message and practises the call with you in 10 Indian languages. It never gives out your OTP.";
 
 export const metadata: Metadata = {
   title: TITLE,

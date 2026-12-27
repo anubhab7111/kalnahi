@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describeLink } from "@/domain/plainLanguage";
 import { createLiveSarvamAdapters } from "@/services/sarvam/live";
 
 /** What KalNahi does with Sarvam 105B's answers, good and bad. The answers are cut down from real ones. */
@@ -40,7 +41,7 @@ const PLAN = {
       draft: { channel: "whatsapp", subject: null, body: "Namaste, bill breakdown bhej dijiye." },
     },
   ],
-  links: [{ sourceTempKey: "t_1", targetTempKey: "t_2", relationType: "shares_entity", sharedEntity: { contextNote: "Ek hi note se" } }],
+  links: [{ sourceTempKey: "t_1", targetTempKey: "t_2", relationType: "shares_entity", sharedWords: null }],
 };
 
 /** All 1,800 tokens went on thinking, so nothing was written. This was half of the live answers. */
@@ -157,6 +158,18 @@ describe("Plans from Sarvam 105B", () => {
     expect((await plan()).tasks[0]?.draft?.body).toBe("Please refund me.\n\nRegards,");
   });
 
+  it.each([
+    ["Please refund me.\n\nSincerely,\nYou", "Please refund me.\n\nSincerely,"],
+    ["Please refund me.\n\nSincerely, You", "Please refund me.\n\nSincerely"],
+    ["Please refund me.\n\nRegards,\nYour Name", "Please refund me.\n\nRegards,"],
+    ["Please refund me.\n\nSincerely,\nI", "Please refund me.\n\nSincerely,"],
+    ["Please refund me.\n\nThank you", "Please refund me.\n\nThank you"],
+  ])("never signs a message as \"You\" or \"I\", because it doesn't know the person's name: %j", async (body, wanted) => {
+    const [first] = PLAN.tasks;
+    answers = [{ body: answer({ tasks: [{ ...first, draft: { channel: "email", subject: null, body } }] }) }];
+    expect((await plan()).tasks[0]?.draft?.body).toBe(wanted);
+  });
+
   it("writes that message from the person's own words, not from a recap that speaks to them", async () => {
     const [first] = PLAN.tasks;
     answers = [{ body: answer({ tasks: [{ ...first, memorySummary: "Your refund is late.", draft: null }] }) }, { body: answer({ subject: null, body: "ok" }) }];
@@ -164,6 +177,15 @@ describe("Plans from Sarvam 105B", () => {
     const sent = asked[1]?.messages[1]?.content ?? "";
     expect(sent).toContain("Mera Amazon refund nahi aaya");
     expect(sent).not.toContain("Your refund is late.");
+  });
+
+  it("puts a booking number right that 105B lost halfway, because it ran into the year 2026", async () => {
+    const [first] = PLAN.tasks;
+    const draft = { channel: "email", subject: "Refund for PNR XY8K2026-12-26", body: "Namaste,\nXY8K20 ka refund kar dijiye. Ticket IND-RF-77402." };
+    answers = [{ body: answer({ tasks: [{ ...first, memorySummary: "PNR XY8K2026 ka refund baaki hai.", draft }] }) }];
+    const [task] = (await plan("IndiGo ne flight cancel ki, PNR XY8K2P, ticket IND-RF-77402")).tasks;
+    expect(task?.draft).toMatchObject({ subject: "Refund for PNR XY8K2P", body: "Namaste,\nXY8K2P ka refund kar dijiye. Ticket IND-RF-77402." });
+    expect(task?.memorySummary).toBe("PNR XY8K2P ka refund baaki hai.");
   });
 
   it("doesn't save half a plan when that message can't be written", async () => {
@@ -189,6 +211,39 @@ describe("Plans from Sarvam 105B", () => {
     expect(result.tasks[0]).not.toHaveProperty("dueWords");
   });
 
+  describe("linking two tasks from one note", () => {
+    const NOTE = "Hospital ne Mummy ke discharge bill mein ₹2,200 do baar lagaya, aur wahi bill insurance ko bhejna hai";
+    it("doesn't suggest that there are more tasks, because 105B then adds one for a bank that nobody mentioned", async () => {
+      answers = [{ body: answer(PLAN) }];
+      await plan();
+      expect(asked[0]?.messages[0]?.content).toMatch(/^links: an empty list for one task\./m);
+    });
+
+    /** What the page says about the link, when 105B links the two tasks like this. */
+    async function linkNote(link: Record<string, unknown>, companies: [string | null, string | null] = ["Apollo", null]) {
+      const linked = PLAN.tasks.map((task, i) => ({ ...task, vendorName: companies[i] }));
+      answers = [{ body: answer({ tasks: linked, links: [{ sourceTempKey: "t_1", targetTempKey: "t_2", ...link }] }) }];
+      const [saved] = (await plan(NOTE)).links;
+      return describeLink({ relationType: saved!.relationType, sharedEntityJson: JSON.stringify(saved!.sharedEntity) });
+    }
+
+    it("says what both are about, in the note's own words", async () => {
+      expect(await linkNote({ relationType: "depends_on", sharedWords: "Mummy ke discharge bill" })).toBe("Both are about “Mummy ke discharge bill”");
+    });
+
+    it("gives no reason that isn't in the note, because it once called a refund and a dentist \"customer service issues\"", async () => {
+      for (const relationType of ["depends_on", "follow_up_for", "same_vendor", "shares_entity"]) {
+        expect(await linkNote({ relationType, sharedWords: "customer service issues" })).toBe("Came from the same note");
+        expect(await linkNote({ relationType, sharedWords: null })).toBe("Came from the same note");
+      }
+    });
+
+    it("says that it's the same company only when it is", async () => {
+      expect(await linkNote({ relationType: "same_vendor", sharedWords: null }, ["Airtel", "AIRTEL"])).toBe("Same company");
+      expect(await linkNote({ relationType: "same_vendor", sharedWords: null }, ["Dr. Kulkarni", "Dr. Mehta"])).toBe("Came from the same note");
+    });
+  });
+
   describe("on Saturday 26 December", () => {
     beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-12-26T06:00:00Z"), toFake: ["Date"] }));
     afterEach(() => void vi.useRealTimers());
@@ -211,11 +266,11 @@ describe("Plans from Sarvam 105B", () => {
   });
 
   describe("about a document that is due on 27 December", () => {
-    const planForBill = async (dueDate: string | null, dueWords: string | null) => {
+    const planForBill = async (dueDate: string | null, dueWords: string | null, { dueBefore = false, text = "Check this bill" } = {}) => {
       const [first, second] = PLAN.tasks;
-      answers = [{ body: answer({ tasks: [{ ...first, dueDate, dueWords }, second] }) }];
+      answers = [{ body: answer({ tasks: [{ ...first, dueDate, dueWords, dueBefore }, second] }) }];
       const result = await createLiveSarvamAdapters().llm.decomposeTasks({
-        text: "Check this bill",
+        text,
         language: "en",
         simplicityPref: 0.42,
         documentContext: {
@@ -241,6 +296,25 @@ describe("Plans from Sarvam 105B", () => {
 
     it("keeps an earlier one that the document names", async () => {
       expect(await planForBill("2026-12-24", "by 24 December")).toEqual(["2026-12-24", null]);
+    });
+
+    it("takes \"before 27 December\" for that last day, because a bill due on the 28th was shown as due on the 27th", async () => {
+      expect(await planForBill("2026-12-27", "before 27 December", { dueBefore: true, text: "Pay before 27 December" })).toEqual(["2026-12-27", null]);
+      expect(await planForBill("2026-12-22", "before 22 December", { dueBefore: true, text: "Pay before 22 December" })).toEqual(["2026-12-21", null]);
+    });
+
+    it("reads the bill once, and only takes what the person wrote for their note", async () => {
+      await planForBill(null, null, { text: "Check this bill\nApollo A hospital bill." });
+      const sent = asked[0]?.messages[1]?.content ?? "";
+      expect(sent).toMatch(/^NOTE:\n"""Check this bill"""\n\nDOCUMENT that came with the note \(the first task is about it\):\n\{/);
+      expect(sent.match(/A hospital bill\./g)).toHaveLength(1);
+    });
+
+    it("asks for one task when the bill comes without a word, because 105B looked for a second one and made it up", async () => {
+      await planForBill(null, null, { text: "Apollo A hospital bill." });
+      const sent = asked[0]?.messages[1]?.content ?? "";
+      expect(sent).toMatch(/^DOCUMENT \(the person sent nothing else\. Make one task of it, with a step for everything they need to do\):\n\{/);
+      expect(sent.match(/A hospital bill\./g)).toHaveLength(1);
     });
   });
 

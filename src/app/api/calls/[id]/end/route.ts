@@ -46,7 +46,7 @@ export async function POST(_req: Request, context: { params: Promise<{ id: strin
         ? sarvam.llm.summarizeCallOutcome({
             taskTitle: task?.title ?? "Task call",
             language,
-            history: turns.map((t) => ({ speaker: t.speaker, text: t.originalText })),
+            history: turns.map((t) => ({ speaker: t.speaker, text: t.originalText, stopped: t.firewallStatus !== "SAFE" })),
           })
         : null,
     ]);

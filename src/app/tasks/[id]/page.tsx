@@ -14,13 +14,14 @@ import { NextMove } from "@/components/tasks/NextMove";
 import { SampleTag } from "@/components/tasks/SampleTag";
 import { SecondOpinion, useSecondOpinion } from "@/components/tasks/SecondOpinion";
 import { StepList } from "@/components/tasks/StepList";
-import { parseJson, type TaskDetail, type TaskLink, type TaskStep } from "@/components/tasks/types";
+import type { TaskDetail, TaskStep } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { ProgressLine } from "@/components/ui/ProgressLine";
 import { Struck } from "@/components/ui/Struck";
+import { otherSideName } from "@/domain/callScripts";
 import type { SupportedLanguage } from "@/domain/languages";
-import { RELATION_LABELS, percent } from "@/domain/plainLanguage";
+import { describeLink, percent } from "@/domain/plainLanguage";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { RequestError, postJson, request } from "@/lib/api";
@@ -28,12 +29,6 @@ import { playAudioResponse, type SpokenLine } from "@/lib/audio";
 import { cn, formatDue, formatInr, formatWhen } from "@/lib/utils";
 
 type SectionId = "steps" | "document" | "message" | "more";
-
-function describeLink(link: TaskLink): string {
-  const note = parseJson<{ contextNote?: unknown }>(link.sharedEntityJson, {}).contextNote;
-  if (typeof note === "string" && note.trim()) return note.trim();
-  return RELATION_LABELS[link.relationType] ?? "These belong together";
-}
 
 export default function TaskPage() {
   const { id: taskId } = useParams<{ id: string }>();
@@ -284,15 +279,15 @@ export default function TaskPage() {
         </section>
       )}
 
-      {data.vendorHistory && task.vendorName && (
+      {data.vendorHistory && (
         <section aria-labelledby="history-title">
           <h2 id="history-title" className="text-xl">
-            You know {task.vendorName.split(/[\s/]+/)[0]} already
+            You know {otherSideName(task.vendorName)} already
           </h2>
           <p className="mt-2">
             {data.vendorHistory.count} of your tasks are with them
-            {data.vendorHistory.totalRedFlagsInSession > 0
-              ? `, and KalNahi has flagged ${data.vendorHistory.totalRedFlagsInSession} ${data.vendorHistory.totalRedFlagsInSession === 1 ? "thing" : "things"} in your papers.`
+            {data.vendorHistory.redFlagCount > 0
+              ? `, and KalNahi has flagged ${data.vendorHistory.redFlagCount} ${data.vendorHistory.redFlagCount === 1 ? "thing" : "things"} in their papers.`
               : "."}
           </p>
         </section>
@@ -323,8 +318,8 @@ export default function TaskPage() {
         <p className="mt-2">
           Sarvam Prism scores every line the other side says. KalNahi checks with you at{" "}
           <strong className="font-bold">{percent(uiPolicy.confirmThreshold)}</strong> risk and stops at{" "}
-          <strong className="font-bold">{percent(uiPolicy.hardBlockThreshold)}</strong>. Any mention of an OTP or PIN stops the call,
-          whatever the score.
+          <strong className="font-bold">{percent(uiPolicy.hardBlockThreshold)}</strong>. An OTP or PIN stops the call whatever the score,
+          unless they agree to go on without it.
         </p>
       </section>
 

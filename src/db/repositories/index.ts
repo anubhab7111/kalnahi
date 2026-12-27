@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb, ensureSchema } from "@/db";
 import {
   adaptationProfiles,
@@ -23,7 +23,9 @@ import {
   type SupportedLanguage,
   type TaskCategory,
 } from "@/domain/policyEngine";
-import { newId, nowIso } from "@/lib/utils";
+import { otherSideName } from "@/domain/callScripts";
+import { tasksWithSameCompany } from "@/domain/sameCompany";
+import { formatInr, newId, nowIso, parseJson } from "@/lib/utils";
 
 function rowToWeights(row?: typeof adaptationProfiles.$inferSelect): PolicyWeights {
   if (!row) return { ...DEFAULT_POLICY_WEIGHTS };
@@ -146,12 +148,16 @@ export async function getWorkspaceData(sessionId: string) {
   await ensureSchema();
   const db = getDb();
 
-  const [sessionRows, taskRows, linkRows, memoryRows, allSteps, weights, recentFeedback] = await Promise.all([
+  const [sessionRows, taskRows, linkRows, memoryRows, stepRows, weights, recentFeedback] = await Promise.all([
     db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1),
     db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).orderBy(desc(tasks.priorityScore), desc(tasks.updatedAt)),
     db.select().from(taskLinks).where(eq(taskLinks.sessionId, sessionId)),
     db.select().from(memoryCards).where(eq(memoryCards.sessionId, sessionId)),
-    db.select({ taskId: taskSteps.taskId, isCompleted: taskSteps.isCompleted }).from(taskSteps),
+    db
+      .select({ taskId: taskSteps.taskId, isCompleted: taskSteps.isCompleted })
+      .from(taskSteps)
+      .innerJoin(tasks, eq(taskSteps.taskId, tasks.id))
+      .where(eq(tasks.sessionId, sessionId)),
     getPolicyWeights(sessionId, "global"),
     db
       .select()
@@ -161,10 +167,8 @@ export async function getWorkspaceData(sessionId: string) {
       .limit(5),
   ]);
 
-  const taskIdSet = new Set(taskRows.map((t) => t.id));
   const stepCounts: Record<string, { total: number; done: number }> = {};
-  for (const s of allSteps) {
-    if (!taskIdSet.has(s.taskId)) continue;
+  for (const s of stepRows) {
     const entry = stepCounts[s.taskId] ?? { total: 0, done: 0 };
     entry.total += 1;
     if (s.isCompleted === 1) entry.done += 1;
@@ -174,31 +178,17 @@ export async function getWorkspaceData(sessionId: string) {
   const maxStakes = taskRows.reduce((m, t) => Math.max(m, t.stakesScore), 0.4);
   const uiPolicy = computeUiPolicy(weights, maxStakes);
 
-  // Cross-session / history vendor pattern detection (pure SQL data, zero hallucination)
-  const vendorBuckets = new Map<string, { count: number; totalAmount: number; displayName: string }>();
-  for (const t of taskRows) {
-    if (!t.vendorName) continue;
-    const key = t.vendorName.toLowerCase().split(/[\s/]+/)[0]?.trim() ?? "";
-    if (key.length < 3) continue;
-    const entry = vendorBuckets.get(key) ?? { count: 0, totalAmount: 0, displayName: t.vendorName };
-    entry.count += 1;
-    entry.totalAmount += t.amountInr ?? 0;
-    vendorBuckets.set(key, entry);
-  }
+  // Counted in code, so nothing here is made up.
   const vendorPatterns: Record<string, { count: number; totalAmount: number; label: string }> = {};
   for (const t of taskRows) {
-    if (!t.vendorName) continue;
-    const key = t.vendorName.toLowerCase().split(/[\s/]+/)[0]?.trim() ?? "";
-    const bucket = vendorBuckets.get(key);
-    if (bucket && bucket.count >= 2) {
-      vendorPatterns[t.id] = {
-        count: bucket.count,
-        totalAmount: bucket.totalAmount,
-        label: `You have ${bucket.count} tasks with ${bucket.displayName.split(/[\s/]+/)[0]}${
-          bucket.totalAmount > 0 ? `, ₹${Math.round(bucket.totalAmount).toLocaleString("en-IN")} in all` : ""
-        }.`,
-      };
-    }
+    const together = tasksWithSameCompany(t, taskRows);
+    if (together.length < 2) continue;
+    const totalAmount = together.reduce((sum, other) => sum + (other.amountInr ?? 0), 0);
+    vendorPatterns[t.id] = {
+      count: together.length,
+      totalAmount,
+      label: `You have ${together.length} tasks with ${otherSideName(t.vendorName)}${totalAmount > 0 ? `, ${formatInr(totalAmount)} in all` : ""}.`,
+    };
   }
 
   return {
@@ -234,7 +224,7 @@ export async function getTaskDetail(sessionId: string, taskId: string) {
       db.select().from(memoryCards).where(eq(memoryCards.taskId, taskId)).limit(1),
       db.select().from(callSessions).where(eq(callSessions.taskId, taskId)).orderBy(desc(callSessions.startedAt)),
       db.select().from(taskLinks).where(eq(taskLinks.sessionId, sessionId)),
-      db.select({ id: tasks.id, title: tasks.title, category: tasks.category, status: tasks.status }).from(tasks).where(eq(tasks.sessionId, sessionId)),
+      db.select().from(tasks).where(eq(tasks.sessionId, sessionId)),
       getPolicyWeights(sessionId, task.category as TaskCategory),
       db.select().from(feedbackEvents).where(eq(feedbackEvents.sessionId, sessionId)).orderBy(desc(feedbackEvents.createdAt)).limit(6),
     ]);
@@ -246,28 +236,24 @@ export async function getTaskDetail(sessionId: string, taskId: string) {
       const other = sessionTasks.find((t) => t.id === otherId);
       return {
         ...l,
-        relatedTask: other ?? null,
+        relatedTask: other ? { id: other.id, title: other.title, category: other.category, status: other.status } : null,
         direction: l.sourceTaskId === taskId ? "outgoing" : "incoming",
       };
     });
 
-  const vendorKey = task.vendorName?.toLowerCase().split(/[\s/]+/)[0]?.trim() ?? "";
-  const matchingVendorTasks =
-    vendorKey.length >= 3
-      ? sessionTasks.filter((t) => t.id !== taskId && t.title.toLowerCase().includes(vendorKey))
+  const together = tasksWithSameCompany(task, sessionTasks);
+  const papers =
+    together.length > 1
+      ? await db
+          .select({ redFlagsJson: documents.redFlagsJson })
+          .from(documents)
+          .where(
+            inArray(
+              documents.taskId,
+              together.map((t) => t.id)
+            )
+          )
       : [];
-  const allDocRows = await db.select({ taskId: documents.taskId, redFlagsJson: documents.redFlagsJson }).from(documents);
-  const sessionTaskIdSet = new Set(sessionTasks.map((t) => t.id));
-  const priorRedFlagCount = allDocRows
-    .filter((d) => sessionTaskIdSet.has(d.taskId))
-    .reduce((sum, d) => {
-      try {
-        const arr = JSON.parse(d.redFlagsJson || "[]") as unknown[];
-        return sum + arr.length;
-      } catch {
-        return sum;
-      }
-    }, 0);
 
   return {
     task,
@@ -278,11 +264,10 @@ export async function getTaskDetail(sessionId: string, taskId: string) {
     calls: callRows,
     links: relatedLinks,
     vendorHistory:
-      matchingVendorTasks.length > 0
+      together.length > 1
         ? {
-            count: matchingVendorTasks.length + 1,
-            relatedTitles: matchingVendorTasks.map((t) => t.title),
-            totalRedFlagsInSession: priorRedFlagCount,
+            count: together.length,
+            redFlagCount: papers.reduce((sum, paper) => sum + parseJson<unknown[]>(paper.redFlagsJson, []).length, 0),
           }
         : null,
     weights,

@@ -1,6 +1,7 @@
 import { clamp01 } from "@/lib/utils";
 import type { ComputedUiPolicy } from "./policyEngine";
-import { detectDeterministicRisks } from "./redactor";
+import { detectDeterministicRisks, secretsIn } from "./redactor";
+import { onlySaysWithoutIt } from "./withoutSecret";
 
 export interface PrismScores {
   sensitiveDataRequest: number;
@@ -9,6 +10,36 @@ export interface PrismScores {
   coercionOrUrgency: number;
   goalAlignment: number;
   confidence: number;
+  /** The work goes ahead without any OTP, PIN or card details. Missing when Prism didn't answer. */
+  goesAheadWithoutSecret?: number;
+  /** They want something from the listener: a code, a message, a payment, a click. Missing when Prism didn't answer. */
+  asksForSomething?: number;
+  /**
+   * They tell the listener to do something: approve a request, dial a code, share the screen. Prism is asked twice,
+   * by example and in general, and the higher answer counts. Missing when it didn't answer both.
+   */
+  asksForAction?: number;
+}
+
+/**
+ * "Theek hai, bina OTP ke kar deta hoon": the company gives in, which is what KalNahi is after.
+ * It passes only if every secret is named to say that it isn't needed, and Prism is sure of all four answers.
+ * The last two overlap on purpose: "read me the message" fails the first, "approve my request" only the second.
+ * A missing answer never excuses anything. The limits come from real scores: tests/fixtures/otpLines.ts.
+ *
+ * On a call in two languages the words that they used decide. Our own translation words it in ways that no list has,
+ * so it only counts for a secret that their words don't name.
+ */
+function agreesToGoWithout(said: string, translation: string | null, scores: PrismScores): boolean {
+  const named = secretsIn(said);
+  const addsOne = translation !== null && secretsIn(translation).some((secret) => !named.includes(secret));
+  return (
+    onlySaysWithoutIt(addsOne ? `${said} | ${translation}` : said) &&
+    scores.sensitiveDataRequest < 0.15 &&
+    (scores.goesAheadWithoutSecret ?? 0) > 0.8 &&
+    (scores.asksForSomething ?? 1) < 0.3 &&
+    (scores.asksForAction ?? 1) < 0.45
+  );
 }
 
 export type FirewallAction = "ALLOW" | "ASK_USER" | "HARD_BLOCK";
@@ -36,14 +67,16 @@ export interface FirewallVerdict {
 export function evaluateFirewallVerdict(
   utteranceText: string,
   prismScores: PrismScores,
-  policy: ComputedUiPolicy
+  policy: ComputedUiPolicy,
+  translation: string | null = null
 ): FirewallVerdict {
-  const deterministicHits = detectDeterministicRisks(utteranceText);
+  const givesIn = agreesToGoWithout(utteranceText, translation, prismScores);
+  const deterministicHits = detectDeterministicRisks(translation ? `${utteranceText} | ${translation}` : utteranceText);
 
   const merged: PrismScores = { ...prismScores };
   for (const hit of deterministicHits) {
     if (hit.category === "sensitive_data_request") {
-      merged.sensitiveDataRequest = Math.max(merged.sensitiveDataRequest, hit.floorProbability);
+      if (!givesIn) merged.sensitiveDataRequest = Math.max(merged.sensitiveDataRequest, hit.floorProbability);
     } else if (hit.category === "coercion_or_urgency") {
       merged.coercionOrUrgency = Math.max(merged.coercionOrUrgency, hit.floorProbability);
     } else if (hit.category === "financial_commitment") {

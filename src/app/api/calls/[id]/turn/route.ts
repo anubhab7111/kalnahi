@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb, ensureSchema } from "@/db";
 import { callSessions, callTurns, firewallEvents, tasks } from "@/db/schema";
 import { getPolicyWeights } from "@/db/repositories";
-import { buildRefusal } from "@/domain/callScripts";
+import { buildRefusal, otherSideName } from "@/domain/callScripts";
 import { evaluateFirewallVerdict } from "@/domain/firewall";
 import { computeUiPolicy, type SupportedLanguage, type TaskCategory } from "@/domain/policyEngine";
 import { LanguageCodeSchema } from "@/domain/languages";
@@ -111,25 +111,18 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       throw new AppError("INVALID_INPUT", "Empty turn text — speak or enter a line.", 400);
     }
 
-    // Relay: when the other side speaks another language, Mayura translates their line for the person and for the checks.
-    const relaying = repLanguage !== lang;
-    const repTranslatedForUser = relaying
-      ? await relayLine(sarvam.translate, {
-          text: repText,
-          source: repLanguage,
-          target: lang === "hinglish" ? "en" : lang,
-        })
-      : null;
+    // When the other side speaks another language, 105B interprets their line for the person and for the checks.
+    const otherSide = otherSideName(task.vendorName);
+    const repTranslatedForUser = await relayLine(sarvam.llm, { text: repText, speaker: "rep", otherSide, from: repLanguage, to: lang });
 
     const ts = nowIso();
     // 1. Evaluate incoming rep turn through Sarvam Prism + deterministic safety floor
-    const textForCheck = repTranslatedForUser ? `${repText} | ${repTranslatedForUser}` : repText;
     const prismScores = await sarvam.prism.evaluateCallTurn({
-      utterance: textForCheck,
+      utterance: repTranslatedForUser ? `${repText} | ${repTranslatedForUser}` : repText,
       speaker: "rep",
       taskGoal: task.title,
     });
-    const verdict = evaluateFirewallVerdict(textForCheck, prismScores, policy);
+    const verdict = evaluateFirewallVerdict(repText, prismScores, policy, repTranslatedForUser);
 
     const nextIdx = existingTurns.length;
     const repTurnStatus =
@@ -247,14 +240,8 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     };
     await db.insert(callTurns).values(agentTurn);
 
-    // Relay: the other side hears KalNahi's reply in their own language.
-    const agentTranslatedForRep = relaying
-      ? await relayLine(sarvam.translate, {
-          text: safeReplyText,
-          source: lang === "hinglish" ? "auto" : lang,
-          target: repLanguage,
-        })
-      : null;
+    // The other side hears KalNahi's reply in their own language.
+    const agentTranslatedForRep = await relayLine(sarvam.llm, { text: safeReplyText, speaker: "agent", otherSide, from: lang, to: repLanguage });
 
     const synth = await sarvam.speech.synthesize({
       text: agentTranslatedForRep ?? safeReplyText,

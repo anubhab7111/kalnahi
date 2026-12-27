@@ -10,6 +10,7 @@ import { POST as intake } from "@/app/api/intake/route";
 import { DELETE as clearSamples, POST as loadSamples } from "@/app/api/session/seed/route";
 import { PATCH as editMessage } from "@/app/api/drafts/[id]/route";
 import { POST as rewriteMessage } from "@/app/api/tasks/[id]/drafts/route";
+import { GET as openTask, PATCH as changeTask } from "@/app/api/tasks/[id]/route";
 import { PATCH as tickStep } from "@/app/api/tasks/[id]/steps/[stepId]/route";
 import { GET as workspace } from "@/app/api/workspace/route";
 import type { Task } from "@/components/tasks/types";
@@ -123,12 +124,72 @@ describe("Saving a practice call", () => {
     expect(await memoryOf(task.id)).toEqual(before);
   });
 
+  it("marks the line where KalNahi stopped, so that the summary doesn't make up an answer to it", async () => {
+    const { task } = await visit();
+    const summarize = vi.spyOn(getSarvamAdapters().llm, "summarizeCallOutcome");
+    const { callId } = (await (await startCall(json("POST", { taskId: task.id, language: "en" }))).json()) as { callId: string };
+    await takeTurn(json("POST", { repText: "Please read out the OTP." }), params({ id: callId }));
+    await endCall(json("POST"), params({ id: callId }));
+    const { history } = summarize.mock.calls[0]![0];
+    expect(history.at(0)).toMatchObject({ speaker: "agent", stopped: false });
+    expect(history.at(-1)).toEqual({ speaker: "rep", text: "Please read out the OTP.", stopped: true });
+  });
+
   it("is no longer where the person left off once they tick a step", async () => {
     const { task, steps } = await practise("en");
     const open = steps.find((s) => s.isCompleted === 0)!;
     await tickStep(json("PATCH", { isCompleted: true }), params({ id: task.id, stepId: open.id }));
     const done = steps.filter((s) => s.isCompleted === 1).length + 1;
     expect((await memoryOf(task.id)).lastSummary).toBe(`${done} of ${steps.length} steps done.`);
+  });
+});
+
+describe("A practice call in two languages", () => {
+  const SAID = "OTP கேட்காமலேயே refund process ஆகிடுச்சு.";
+  const HEARD = "ओके सर, ओटीपी माँगे बिना ही आपका रिफंड प्रोसेस हो गया है।";
+
+  it("goes on when the company drops the OTP, however the interpreter words it", async () => {
+    const { task } = await visit();
+    const { llm, prism } = getSarvamAdapters();
+    const { callId } = (await (await startCall(json("POST", { taskId: task.id, language: "hi", repLanguage: "ta" }))).json()) as { callId: string };
+    const interpret = vi.spyOn(llm, "interpretLine").mockResolvedValueOnce(HEARD);
+    const check = vi.spyOn(prism, "evaluateCallTurn").mockResolvedValueOnce({
+      sensitiveDataRequest: 0.03,
+      goesAheadWithoutSecret: 0.97,
+      asksForSomething: 0.05,
+      asksForAction: 0.05,
+      financialCommitment: 0.03,
+      coercionOrUrgency: 0.03,
+      retentionStall: 0.04,
+      goalAlignment: 0.9,
+      confidence: 0.9,
+    });
+    const res = await takeTurn(json("POST", { repText: SAID, repLanguage: "ta" }), params({ id: callId }));
+    const { status, repTurn } = (await res.json()) as { status: string; repTurn: { translatedText: string } };
+    expect(status).toBe("SENT");
+    expect(repTurn.translatedText).toBe(HEARD);
+    expect(interpret.mock.calls[0]![0]).toEqual({ text: SAID, speaker: "rep", otherSide: "Swiggy", language: "hi" });
+    // Prism still hears both.
+    expect(check.mock.calls[0]![0].utterance).toBe(`${SAID} | ${HEARD}`);
+  });
+});
+
+describe("Putting a task off a day", () => {
+  const DAY = 86_400_000;
+  const daysFromNow = (iso: string | null) => Math.round((Date.parse(iso!) - Date.now()) / DAY);
+
+  it.each([
+    ["one day later than it was", 2, 3],
+    ["to tomorrow when it's already late", -4, 1],
+    ["to tomorrow when it had no date", null, 1],
+  ])("moves it %s", async (_name, due, expected) => {
+    const { task } = await visit();
+    const dueDate = due === null ? null : new Date(Date.now() + due * DAY).toISOString();
+    await getDb().update(tasks).set({ dueDate }).where(eq(tasks.id, task.id));
+    expect((await changeTask(json("PATCH", { snooze: true }), params({ id: task.id }))).status).toBe(200);
+    const [after] = await getDb().select().from(tasks).where(eq(tasks.id, task.id));
+    expect(daysFromNow(after!.dueDate)).toBe(expected);
+    expect(after!.snoozeCount).toBe(task.snoozeCount + 1);
   });
 });
 
@@ -199,6 +260,74 @@ describe("Adding a note", () => {
   });
 });
 
+describe("What KalNahi remembers about a company", () => {
+  /** The person's own ₹500 tasks, one for each company named, next to the samples. */
+  async function ownTasksWith(...companies: string[]) {
+    const { task: sample } = await visit();
+    const ids: string[] = [];
+    for (const vendorName of companies) {
+      const res = await intake(json("POST", { text: "Refund nahi aaya" }));
+      const id = ((await res.json()) as { tasks: Array<{ id: string }> }).tasks[0]!.id;
+      await getDb().update(tasks).set({ vendorName, amountInr: 500 }).where(eq(tasks.id, id));
+      ids.push(id);
+    }
+    return { sample, ids };
+  }
+  const paper = (taskId: string, sessionId: string, redFlags: string[]) => ({
+    id: `doc_${taskId}`,
+    taskId,
+    sessionId,
+    docType: "bill",
+    fileNameSanitized: "bill.pdf",
+    mimeType: "application/pdf",
+    byteSize: 1,
+    extractedJson: "{}",
+    plainSummary: "A bill.",
+    summaryLanguage: "en",
+    ocrConfidence: 1,
+    redFlagsJson: JSON.stringify(redFlags),
+    createdAt: new Date().toISOString(),
+  });
+  const notes = async () => {
+    const { vendorPatterns } = (await (await workspace()).json()) as { vendorPatterns: Record<string, { label: string }> };
+    return Object.fromEntries(Object.entries(vendorPatterns).map(([id, { label }]) => [id, label]));
+  };
+  const history = async (id: string) => {
+    const res = await openTask(json("GET"), params({ id }));
+    return ((await res.json()) as { vendorHistory: { count: number; redFlagCount: number } | null }).vendorHistory;
+  };
+
+  it("doesn't count a sample as one of the person's own tasks", async () => {
+    const { sample, ids } = await ownTasksWith("Swiggy");
+    expect(await notes()).toEqual({});
+    expect(await history(ids[0]!)).toBeNull();
+    expect(await history(sample.id)).toBeNull();
+  });
+
+  it("knows a company again, however the name is written", async () => {
+    const { ids } = await ownTasksWith("Swiggy", "SWIGGY.");
+    expect(await notes()).toEqual({
+      [ids[0]!]: "You have 2 tasks with Swiggy, ₹1,000 in all.",
+      [ids[1]!]: "You have 2 tasks with SWIGGY., ₹1,000 in all.",
+    });
+    expect(await history(ids[0]!)).toMatchObject({ count: 2 });
+  });
+
+  it("doesn't take two doctors for one company", async () => {
+    const { ids } = await ownTasksWith("Dr. Kulkarni", "Dr. Mehta", "Apollo Clinic / Dr. Mehta");
+    expect(await notes()).toEqual({});
+    for (const id of ids) expect(await history(id)).toBeNull();
+  });
+
+  it("counts only what it found in that company's papers", async () => {
+    const { sample, ids } = await ownTasksWith("Airtel", "Airtel", "BESCOM");
+    await getDb()
+      .insert(documents)
+      .values([paper(ids[0]!, sample.sessionId, ["Late fee"]), paper(ids[2]!, sample.sessionId, ["One", "Two", "Three"])]);
+    expect(await history(ids[1]!)).toMatchObject({ count: 2, redFlagCount: 1 });
+  });
+});
+
 describe("The sample tasks", () => {
   const board = async () => (await (await workspace()).json()) as { tasks: Task[]; recentFeedback: Array<{ reason: string }> };
   const ownTask = async () => {
@@ -254,6 +383,15 @@ describe("The sample tasks", () => {
     await visit();
     await clearSamples();
     expect(await getDb().select().from(tasks).where(eq(tasks.sessionId, other.sessionId))).toHaveLength(3);
+  });
+
+  it("come with their own step counts", async () => {
+    await visit();
+    const { task } = await visit();
+    const { stepCounts, tasks: all } = (await (await workspace()).json()) as { stepCounts: Record<string, unknown>; tasks: Task[] };
+    expect(Object.keys(stepCounts).sort()).toEqual(all.map((t) => t.id).sort());
+    const steps = await stepsOf(task.id);
+    expect(stepCounts[task.id]).toEqual({ total: steps.length, done: steps.filter((s) => s.isCompleted === 1).length });
   });
 
   it("can't be cleared without a session", async () => {

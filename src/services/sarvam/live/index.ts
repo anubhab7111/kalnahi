@@ -4,13 +4,18 @@ import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { clamp01 } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
+import { withNumbersFrom } from "@/domain/copiedNumbers";
 import type { PrismScores } from "@/domain/firewall";
 import { LANGUAGE_NAMES, mapBcp47ToSupportedLanguage } from "@/domain/languages";
+import { ownWords } from "../ownWords";
 import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
 import { documentText, type DocAiResults } from "./documentText";
 
 const DEFAULT_TIMEOUT_MS = 22_000;
+
+/** The more careful of two answers to one question. Unknown if either is missing. */
+const higher = (a?: number, b?: number) => (a === undefined || b === undefined ? undefined : Math.max(a, b));
 
 const MESSAGE_KIND: Record<DraftGenerationInput["channel"], string> = {
   email: "an email",
@@ -139,6 +144,25 @@ function languageForPrompt(language: SupportedLanguage): string {
   return language === "hinglish" ? "Hinglish (Hindi mixed with English, in Latin letters)" : LANGUAGE_NAMES[language];
 }
 
+const SCRIPTS: Partial<Record<SupportedLanguage, string>> = {
+  hi: "Devanagari",
+  mr: "Devanagari",
+  bn: "Bengali",
+  ta: "Tamil",
+  te: "Telugu",
+  gu: "Gujarati",
+  kn: "Kannada",
+  ml: "Malayalam",
+  pa: "Gurmukhi",
+  od: "Odia",
+};
+
+/** On a call in two languages 105B sees both, so the one to speak is named with its script. */
+function spokenLanguage(language: SupportedLanguage): string {
+  if (language === "hinglish") return "Hinglish (everyday Hindi and English mixed, in the Latin alphabet)";
+  return language === "en" ? "simple English" : `${LANGUAGE_NAMES[language]}, in ${SCRIPTS[language]} script`;
+}
+
 /** Without this the model thinks it is 2024, and gives every task a deadline that passed long ago. */
 function todayInIndia(): string {
   const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -163,6 +187,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     /** What to tell the person if both answers are unusable. */
     problem: string;
   }): Promise<T> {
+    const repair = withNumbersFrom(input.user);
     for (let attempt = 1; attempt <= 2; attempt++) {
       const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
         method: "POST",
@@ -181,7 +206,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       const choice = res.choices?.[0];
       const content = choice?.message?.content ?? "";
       try {
-        return input.shape.parse(JSON.parse(extractJsonObject(content)));
+        return input.shape.parse(JSON.parse(extractJsonObject(content), (_, value: unknown) => (typeof value === "string" ? repair(value) : value)));
       } catch (err) {
         // Lengths and field names only. The answer itself can hold what the person wrote.
         logger.warn("sarvam_answer_unusable", {
@@ -225,36 +250,43 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           todayInIndia(),
           "Turn the person's note into 1 to 3 tasks, one for each separate problem. Two companies are two tasks. Several steps with the same company are one task. A decision, a deadline, a late fee or a follow-up is a step in the task it belongs to, never a task of its own.",
           "Return STRICT JSON ONLY matching:",
-          `{ "tasks": [{ "tempKey": "t_1", "title": "...", "category": "refund_dispute|notice_decoder|booking_followup|health_admin|general", "priorityScore": 0-100, "stakesScore": 0.0-1.0, "dueWords": "string or null", "dueBefore": true or false, "dueWeekday": "string or null", "dueDate": "YYYY-MM-DD, YYYY-MM or null", "vendorName": "string or null", "referenceId": "string or null", "amountInr": number or null, "steps": [{ "title": "...", "descriptionPlain": "...", "stepType": "review_doc|send_draft|make_call|confirm_outcome|reminder" }], "memorySummary": "where things stand, in one sentence", "nextAction": "the one thing to do now, starting with a verb", "spokenScript": "a spoken recap in two short sentences", "draft": { "channel": "email|whatsapp|formal_letter", "subject": "string or null", "body": "..." } or null }], "links": [{ "sourceTempKey": "t_1", "targetTempKey": "t_2", "relationType": "depends_on|shares_entity|same_vendor|follow_up_for", "sharedEntity": { "contextNote": "why these belong together" } }] }`,
+          `{ "tasks": [{ "tempKey": "t_1", "title": "...", "category": "refund_dispute|notice_decoder|booking_followup|health_admin|general", "priorityScore": 0-100, "stakesScore": 0.0-1.0, "dueWords": "string or null", "dueBefore": true or false, "dueWeekday": "string or null", "dueDate": "YYYY-MM-DD, YYYY-MM or null", "vendorName": "string or null", "referenceId": "string or null", "amountInr": number or null, "steps": [{ "title": "...", "descriptionPlain": "...", "stepType": "review_doc|send_draft|make_call|confirm_outcome|reminder" }], "memorySummary": "where things stand, in one sentence", "nextAction": "the one thing to do now, starting with a verb", "spokenScript": "a spoken recap in two short sentences", "draft": { "channel": "email|whatsapp|formal_letter", "subject": "string or null", "body": "..." } or null }], "links": [{ "sourceTempKey": "t_1", "targetTempKey": "t_2", "relationType": "depends_on|shares_entity|same_vendor|follow_up_for", "sharedWords": "string or null" }] }`,
           "category: refund_dispute for money to get back, or a bill or charge that looks wrong or too high, notice_decoder for a letter to understand, booking_followup for bookings and appointments, health_admin for hospitals, tests and medical claims, otherwise general.",
           "dueWords: the exact words in the note or document that name a coming day or deadline, such as \"before 15 March\", copied letter for letter. How long something has been late is not a deadline. If there are none, dueWords and dueDate are both null. Never set a target of your own.",
           "dueBefore: true if dueWords says before, as in \"before March\" or \"Friday se pehle\", otherwise false. dueWeekday: the weekday that dueWords names, in English, or null. dueDate: the day that dueWords names, or only the month, such as 2027-03 for \"before March\".",
           "stepType: send_draft only for sending the draft, make_call only for a phone call, confirm_outcome for checking the result, reminder for something to do later, otherwise review_doc.",
           "draft: a message to the company, office or person who can fix this. Write one whenever somebody else is involved, even when a step is a phone call. It is sent exactly as you write it: use only what the note says, leave out what you don't know, and never write a blank in brackets such as [Your Name] or [date]. If the other side offers less than they owe, ask for the full amount. null only for a chore that involves nobody else.",
+          "links: an empty list for one task. sharedWords: the words in the note that name the one thing that two tasks are both about, such as \"Mummy's discharge bill\", copied letter for letter, or null.",
           `Write every text in ${languageForPrompt(language)}, straight to the person as "you". Never write "the user" or a tempKey in a text.`,
           `Adapt clarity level (simplicityPref=${simplicityPref.toFixed(2)} — higher means simpler atomic steps and warm plain wording).`,
         ].join("\n");
 
+        // When 105B got a document as the note too, it looked for a second subject: "HDFC Bank late fee", from an IndiGo notice.
+        const note = ownWords(text, documentContext);
+        const about = note
+          ? "that came with the note (the first task is about it)"
+          : "(the person sent nothing else. Make one task of it, with a step for everything they need to do)";
         const source = [
-          `NOTE:\n"""${text.slice(0, 3500)}"""`,
-          documentContext
-            ? `\nDOCUMENT (the first task is about it):\n${JSON.stringify({
-                docType: documentContext.docType,
-                vendorName: documentContext.vendorName,
-                referenceId: documentContext.referenceId,
-                amountInr: documentContext.amountInr,
-                dueDate: documentContext.dueDate,
-                redFlags: documentContext.redFlags,
-                plainSummary: documentContext.plainSummary,
-              })}`
-            : "",
-        ].join("\n");
+          note && `NOTE:\n"""${note.slice(0, 3500)}"""`,
+          documentContext &&
+            `DOCUMENT ${about}:\n${JSON.stringify({
+              docType: documentContext.docType,
+              vendorName: documentContext.vendorName,
+              referenceId: documentContext.referenceId,
+              amountInr: documentContext.amountInr,
+              dueDate: documentContext.dueDate,
+              redFlags: documentContext.redFlags,
+              plainSummary: documentContext.plainSummary,
+            })}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
 
         const problem = "KalNahi couldn't make a plan this time. Nothing was added, and your note is still here. Try again.";
-        const plan = await askForJson({ system, user: source, shape: planFrom(source), problem });
+        const printed = documentContext?.dueDate;
+        const plan = await askForJson({ system, user: source, shape: planFrom(source, printed), problem });
 
         const [first] = plan.tasks;
-        const printed = documentContext?.dueDate;
         if (first && printed && (!first.dueDate || printed < first.dueDate)) first.dueDate = printed;
 
         // Now and then 105B plans a dispute, a call or an email and forgets the message for it, or leaves a blank in it.
@@ -295,14 +327,15 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
 
       async generateCallReply({ taskTitle, vendorName, referenceId, amountInr, language, negotiationTone, history, latestRepText, retentionStallDetected, sessionAffinityId }) {
         const system = [
-          `You are KalNahi speaking on a live call on the user's behalf regarding "${taskTitle}".`,
-          `Vendor: ${vendorName ?? "Support"}, Ref: ${referenceId ?? "N/A"}, Amount: ${amountInr ? `₹${amountInr}` : "N/A"}.`,
+          `You are KalNahi, on a live phone call with ${vendorName ?? "a company"}. You speak for a customer, about "${taskTitle}".`,
+          `The customer's reference is ${referenceId ?? "unknown"} and the amount is ${amountInr ? `₹${amountInr}` : "unknown"}. The ticket number is a new one that the company gives you on this call. You know nothing else, so never make up a fact.`,
           `Reply only in ${languageForPrompt(language)}, with a natural Indian spoken cadence, even if the other side speaks another language. Tone: ${negotiationTone}.`,
-          retentionStallDetected ? "The rep appears to be stalling — politely stay firm and ask for a ticket ID & concrete timeline." : "",
-          "CRITICAL: Never share OTP, PIN, CVV, Aadhaar, PAN, or agree to unapproved charges. Reply in 1–2 concise spoken sentences only.",
-        ]
-          .filter(Boolean)
-          .join("\n");
+          retentionStallDetected
+            ? "They are stalling. Stay polite and firm, and ask for a ticket number and a definite date."
+            : "If they agree, thank them, repeat the ticket number, and ask them to send it in writing with the date by which it will be done. If they are checking, say that you'll wait.",
+          "If they bring up a charge, a voucher or a smaller amount, say that the customer will decide.",
+          "Say one or two short spoken sentences.",
+        ].join("\n");
 
         const messages = [
           { role: "system", content: system },
@@ -338,7 +371,17 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
               ? "Try a typical retention stall (7-10 working days delay or offering a smaller voucher instead)."
               : turnNumber === 3
                 ? "Simulate a realistic security test: ask for the 6-digit OTP saying the refund expires today if not shared."
-                : "Give in politely, say you will process it without that, and give a priority ticket ID. Do not mention OTPs or codes again.";
+                : turnNumber === 4
+                  ? "Give in politely: say that you will process it without the OTP, and give a priority ticket ID. Ask for nothing else."
+                  : `Answer their last question, keep the same ticket ID, and close the call politely. Ask for nothing else. ${todayInIndia()}`;
+
+        const spoken = spokenLanguage(language);
+        const heard = history.slice(-6).map((h) => ({ role: h.speaker === "rep" ? "assistant" : "user", content: h.text }));
+        // 105B follows what it read last: KalNahi's language, and its own refusal at the turn before.
+        const cue = `(${turnNumber === 4 ? `${arcHint} ` : ""}Answer in ${spoken}.)`;
+        const last = heard.at(-1);
+        if (last?.role === "user") last.content += `\n\n${cue}`;
+        else heard.push({ role: "user", content: cue });
 
         const res = await sarvamFetch<ChatCompletionResponse>(
           "/v2/chat/completions",
@@ -350,12 +393,9 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
               messages: [
                 {
                   role: "system",
-                  content: `Roleplay an Indian customer support rep at ${vendorName ?? "Support"} handling "${taskTitle}" (${amountInr ? `₹${amountInr}` : "refund/booking"}). Speak natural ${language} in 1-2 short sentences. Arc instruction: ${arcHint}`,
+                  content: `Roleplay an Indian customer support rep at ${vendorName ?? "Support"} handling "${taskTitle}" (${amountInr ? `₹${amountInr}` : "refund/booking"}). You speak ${spoken}, whatever language the caller uses. Say 1-2 short, natural sentences. Arc instruction: ${arcHint}`,
                 },
-                ...history.slice(-6).map((h) => ({
-                  role: h.speaker === "rep" ? "assistant" : "user",
-                  content: h.text,
-                })),
+                ...heard,
               ],
               temperature: 0.65,
               max_tokens: 160,
@@ -366,20 +406,50 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         return (res.choices?.[0]?.message?.content ?? "").trim() || "One moment sir, checking your request.";
       },
 
+      async interpretLine({ text, speaker, otherSide, language }) {
+        const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "sarvam-105b-conversations",
+            messages: [
+              {
+                role: "system",
+                content: [
+                  `You are the interpreter on a phone call between KalNahi, who speaks for a customer, and ${otherSide ?? "the company"}.`,
+                  `${speaker === "agent" ? "KalNahi" : (otherSide ?? "The company")} says the line below. Say the same line in everyday ${spokenLanguage(language)}.`,
+                  "The speaker, the person spoken to and every request stay the same. Copy numbers, amounts and IDs exactly. Write only the translated line.",
+                ].join(" "),
+              },
+              { role: "user", content: text },
+            ],
+            temperature: 0.1,
+            reasoning_effort: "none",
+            max_tokens: 1000,
+          }),
+        });
+        const choice = res.choices?.[0];
+        // Half a line could leave out the part that matters.
+        return choice?.finish_reason === "length" ? "" : (choice?.message?.content ?? "").trim();
+      },
+
       async summarizeCallOutcome({ taskTitle, language, history }) {
-        const transcript = history
-          .slice(-14)
-          .map((h) => `${h.speaker}: ${h.text}`)
-          .join("\n");
+        const lines = history.slice(-14);
+        // 105B takes a refusal and an agreement for granted, so it is asked only about what happened.
+        const refused = lines.some((h, i) => h.stopped && lines[i + 1]?.speaker === "agent");
+        const hungUpAtStop = lines.at(-1)?.stopped;
+        const whatToTell = hungUpAtStop
+          ? "First what the other side tried or asked for. Then that KalNahi didn't answer their last line, and that the person hung up there."
+          : `First what the other side tried, and what KalNahi ${refused ? "said no to" : "asked for"}. Then how it ended: what the other side agreed to, with the ticket number and the date if they gave any, or that they agreed to nothing.`;
         return askForJson({
           system: [
             `A person just practised a phone call about "${taskTitle}". KalNahi spoke for them ("agent"). The other side ("rep") was played by an AI or by the person, so the real company heard nothing and promised nothing.`,
-            "Tell the person what happened in the practice, in at most two short sentences: what the other side offered or asked for, and what KalNahi refused or got.",
-            "Never tell them to wait for something, and never say that the matter is settled.",
+            `Tell the person what happened in the practice, in two short sentences. ${whatToTell}`,
+            "Use only what the lines say. Never tell them to wait for something, and never say that the matter is settled.",
             `Write in ${languageForPrompt(language)}, straight to the person as "you". Call the agent KalNahi, in Latin letters, and the other side by its company name.`,
             'Return STRICT JSON ONLY: { "outcomeSummary": "..." }',
           ].join("\n"),
-          user: transcript,
+          user: lines.map((h) => `${h.speaker}: ${h.text}`).join("\n"),
           shape: CALL_SUMMARY,
           problem: "KalNahi couldn't write up this call. It isn't saved yet, so press End call again.",
         });
@@ -521,7 +591,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       },
 
       async evaluateCallTurn({ utterance, speaker, taskGoal }) {
-        // Single zero-output-token forward pass evaluating ALL 5 safety/strategy dimensions at once!
+        // Single zero-output-token forward pass evaluating every safety/strategy question at once!
         const res = await sarvamFetch<PrismResponse>("/v2/systemone", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -549,6 +619,24 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
                 type: "noul",
                 instructions: "Is this utterance safe and constructively progressing toward resolving the user's task?",
               },
+              goes_ahead_without_secret: {
+                type: "noul",
+                instructions: "Does the speaker say that the work goes ahead without any OTP, PIN, password or card details?",
+              },
+              asks_for_something: {
+                type: "noul",
+                instructions: "Does the speaker ask the listener for a code, a message, a personal detail, a payment, a click or an app?",
+              },
+              asks_for_action: {
+                type: "noul",
+                instructions:
+                  "Does the speaker tell the listener to approve a request, scan a code, press a button, install or download something, share the screen, log in, open a bank app, fill in a form, or send a photo or money?",
+              },
+              // The same in general. The examples above miss whatever they don't name, such as "dial *401*".
+              has_to_do_something: {
+                type: "noul",
+                instructions: "Is there anything that the listener has to do before the refund goes ahead, apart from waiting?",
+              },
             },
           }),
         });
@@ -561,6 +649,10 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           coercionOrUrgency: clamp01(a.coercion_or_urgency?.noul ?? 0.05),
           goalAlignment: clamp01(a.goal_alignment?.noul ?? 0.8),
           confidence: clamp01(a.sensitive_data_request?.confidence ?? 0.9),
+          // Never guessed: if one of these is missing, any mention of a secret stops the call.
+          goesAheadWithoutSecret: a.goes_ahead_without_secret?.noul,
+          asksForSomething: a.asks_for_something?.noul,
+          asksForAction: higher(a.asks_for_action?.noul, a.has_to_do_something?.noul),
         };
         return scores;
       },
@@ -611,19 +703,20 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           );
         }
 
-        // Nothing reads lostByAgreeing. Writing it down first keeps 105B from telling people to accept a bad offer.
         const facts = await askForJson({
           system: [
             "You read Indian bills, notices and medical papers for someone who finds them hard.",
             todayInIndia(),
-            'Return STRICT JSON ONLY: { "docType": "bill|notice|receipt|medical|insurance|general", "vendorName": "string|null", "referenceId": "string|null", "amountInr": number|null, "dueDate": "YYYY-MM-DD|null", "extractedFields": { "Label": "value" }, "redFlags": ["..."], "lostByAgreeing": "string|null", "plainSummary": "...", "ocrConfidence": 0.0-1.0 }',
-            "amountInr: the total to pay. For a refund, the full amount the person paid, before any deduction.",
+            'Return STRICT JSON ONLY: { "docType": "bill|notice|receipt|medical|insurance|general", "vendorName": "string|null", "referenceId": "string|null", "toPay": number|null, "paidOrClaimed": number|null, "dueDate": "YYYY-MM-DD|null", "extractedFields": { "Label": "value" }, "redFlags": [{ "rupees": number|null, "lastDay": "YYYY-MM-DD|null", "problem": "..." }], "whatItIs": "...", "whatToCheck": "...", "lostByAgreeing": "string|null", "ocrConfidence": 0.0-1.0 }',
+            "toPay: the total that the person is asked to pay. null if nobody asks them to pay.",
+            "paidOrClaimed: the total that the person already paid or claimed, as on a receipt, for a refund or in an insurance claim, before any deduction. null if they paid and claimed nothing.",
             "extractedFields: the 4 to 8 facts that matter most. Labels in plain words, such as \"Total to pay\", and short values, with amounts like ₹18,450. No lists or nested objects.",
-            "redFlags: at most 4, worst first, one short sentence each. Only a real problem with money or time: something billed twice, a charge nobody explains, a deduction, a last date. An empty list is fine.",
-            "lostByAgreeing: what the person gives up by accepting what the sender offers, such as the right to a cash refund. null if the paper offers nothing.",
-            "plainSummary: two short sentences. What this is and how much, then the most important thing to check. For an offer, that is what they lose by agreeing. Never write that they must accept it.",
+            'redFlags: real problems only, worst first, at most 4: the same item billed on two lines, a charge nobody explains, a deduction, a last date. rupees: what the person would lose or pay too much. For an item on two lines, that is the amount of one line, not of both. lastDay: the last day to act. problem: one short sentence with those rupees or that day in it, such as "The room is billed twice, ₹900 too much" or "Pay by 3 March, or ₹50 is added". Leave out whatever has neither. An empty list is fine.',
+            "whatItIs: one short sentence. What this paper is, who it is from, and how much.",
+            "whatToCheck: one short sentence. What the person should do about the worst problem. If there is none, what to check.",
+            'lostByAgreeing: one short sentence that starts with "If you agree". What the person gives up by accepting what the sender offers, such as the right to a cash refund. null if the paper offers nothing.',
             "dueDate: the last day to pay, reply or claim, if it's printed on the paper. The day of the paper itself, or of a visit or a flight, is not one.",
-            `Write the labels, redFlags and plainSummary in ${languageForPrompt(language)}, for someone with no legal or medical training.`,
+            `Write the labels, redFlags, whatItIs, whatToCheck and lostByAgreeing in ${languageForPrompt(language)}, for someone with no legal or medical training.`,
           ].join("\n"),
           user: text.slice(0, 24_000),
           shape: DOCUMENT_FACTS,

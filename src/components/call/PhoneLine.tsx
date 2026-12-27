@@ -111,7 +111,7 @@ export function PhoneLine({
         </div>
         <div className={cn("justify-self-end", hidePickersOnPhone && "max-lg:hidden")}>{otherSideSpeaks}</div>
       </div>
-      {relaying && phase !== "ended" && !held && <p className="text-center text-ink-2 max-sm:hidden">Mayura translates both ways.</p>}
+      {relaying && phase !== "ended" && !held && <p className="text-center text-ink-2 max-sm:hidden">Sarvam 105B translates both ways.</p>}
     </div>
   );
 }

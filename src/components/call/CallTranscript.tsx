@@ -36,9 +36,6 @@ export function CallTranscript({ turns, language, otherSide, waitingFor, heldTur
     return () => observer.disconnect();
   }, []);
 
-  // Hinglish readers get translations in English.
-  const readingLanguage: SupportedLanguage = language === "hinglish" ? "en" : language;
-
   return (
     <div
       ref={scrollRef}
@@ -80,9 +77,9 @@ export function CallTranscript({ turns, language, otherSide, waitingFor, heldTur
                   <span className="font-semibold text-ink">
                     {turn.speaker === "agent"
                       ? `Said in ${LANGUAGE_NAMES[turn.repLanguage ?? language]}:`
-                      : `In ${LANGUAGE_NAMES[readingLanguage]}:`}
+                      : `In ${LANGUAGE_NAMES[language]}:`}
                   </span>{" "}
-                  <span lang={bcp47(turn.speaker === "agent" ? (turn.repLanguage ?? language) : readingLanguage)}>
+                  <span lang={bcp47(turn.speaker === "agent" ? (turn.repLanguage ?? language) : language)}>
                     {turn.translatedText}
                   </span>
                 </p>
