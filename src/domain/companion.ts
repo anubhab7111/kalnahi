@@ -9,9 +9,6 @@ import { isSample } from "./samples";
 /** What it keeps them company with. Both are things that the app can open on the screen. */
 export type CompanionJob = "message" | "paper";
 
-/** A line closes after this long, so that a forgotten one doesn't cost anything more. */
-export const LINE_SECONDS = 180;
-
 interface Step {
   stepType: string;
   isCompleted: number;

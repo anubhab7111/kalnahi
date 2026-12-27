@@ -1,0 +1,117 @@
+import type { LiveLine } from "@/services/sarvam/types";
+import type { LineSound } from "./lineSound";
+import { fromBase64, LINE_RATE } from "./pcm";
+
+export interface LineEvents {
+  /** What the person said, as Sarvam understood it. */
+  heard(text: string): void;
+  /** What the agent said. Its first words aren't among them: they are ours, and we know them. */
+  said(text: string): void;
+  /** Once, when the line is closed, whoever closed it. */
+  over(): void;
+}
+
+export interface VoiceLine {
+  /** Now, or once the agent's goodbye has been heard. */
+  hangUp(after?: "goodbye"): void;
+}
+
+/** Every started minute is paid, so the line closes a little before the third one is over. */
+const LONGEST_MS = 170_000;
+const CONNECTS_WITHIN_MS = 10_000;
+const GOODBYE_WITHIN_MS = 9_000;
+/** A silence this long after the agent's voice means that it has finished. */
+const FINISHED_MS = 800;
+
+interface FromServer {
+  type: string;
+  audio_base64?: string;
+  role?: "user" | "bot";
+  content?: string;
+  event_id?: string;
+  agent_variables?: Record<string, unknown>;
+}
+
+/** Joins the line at Sarvam, and passes on sound and words. From here on the sound belongs to the line, which closes it. */
+export function openLine({ address, hello }: LiveLine, sound: LineSound, on: LineEvents): VoiceLine {
+  const socket = new WebSocket(address);
+  let closed = false;
+  /** When the person last said something, and when the agent's voice last came. */
+  let asked = 0;
+  let answered = 0;
+  let goodbye: ReturnType<typeof setInterval> | undefined;
+
+  const send = (message: object) => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ origin: "client", timestamp: Date.now() / 1000, ...message }));
+  };
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(nobodyThere);
+    clearTimeout(timeUp);
+    clearInterval(goodbye);
+    send({ type: "client.action.interaction_end" });
+    socket.close();
+    sound.close();
+    on.over();
+  }
+  const nobodyThere = setTimeout(close, CONNECTS_WITHIN_MS);
+  const timeUp = setTimeout(close, LONGEST_MS);
+
+  socket.onopen = () => {
+    send(hello);
+    // At once, because the agent only starts to talk when it hears something.
+    sound.listen((piece) => send({ type: "client.media.audio_chunk", audio_base64: piece, format: "audio/wav", sample_rate: LINE_RATE }));
+  };
+  socket.onclose = close;
+  socket.onmessage = ({ data }) => {
+    if (closed) return;
+    const message = JSON.parse(String(data)) as FromServer;
+    switch (message.type) {
+      case "server.action.interaction_connected":
+        clearTimeout(nobodyThere);
+        // Sarvam leaves out what the agent doesn't know. Without the briefing it would talk without knowing what about.
+        if (message.agent_variables && !message.agent_variables.briefing) {
+          console.error("The voice agent has no variable called briefing. See docs/voice-agent.md.");
+          close();
+        }
+        break;
+      case "server.media.audio_chunk":
+        if (!message.audio_base64) break;
+        answered = Date.now();
+        sound.play(fromBase64(message.audio_base64));
+        break;
+      case "server.event.user_interrupt":
+        sound.hush();
+        break;
+      case "server.event.transcription": {
+        const text = message.content?.trim();
+        if (!text) break;
+        if (message.role === "user") {
+          asked = Date.now();
+          on.heard(text);
+        } else {
+          on.said(text);
+        }
+        break;
+      }
+      case "server.system.ping":
+        send({ type: "client.system.pong", event_id: message.event_id });
+        break;
+      case "server.action.interaction_end":
+        setTimeout(close, sound.left());
+        break;
+    }
+  };
+
+  return {
+    hangUp(after) {
+      if (!after) return close();
+      const latest = Date.now() + GOODBYE_WITHIN_MS;
+      goodbye ??= setInterval(() => {
+        const finished = answered >= asked && Date.now() - answered > FINISHED_MS && sound.left() === 0;
+        if (finished || Date.now() > latest) close();
+      }, 100);
+    },
+  };
+}
