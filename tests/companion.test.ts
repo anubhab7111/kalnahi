@@ -90,7 +90,19 @@ describe("What the agent is told", () => {
       expect(briefing).toContain("Never say that you opened, sent or did something.");
       expect(briefing).toMatch(/Never ask for an OTP, PIN, password, card or Aadhaar number/);
       expect(briefing).toContain('tap "Not today"');
+      // The line would be gone before the app has crossed the step out.
+      expect(briefing).toContain("Never end the call yourself.");
     }
+  });
+
+  // Asked in Hindi to send the message, an agent without this sentence said that it had sent it.
+  it("has an answer to \"you send it\"", () => {
+    expect(companionBriefing(facts("message"), "hi")).toContain("If they ask you to send it, say that only they can");
+    expect(companionBriefing(facts("paper"), "hi")).not.toContain("send it");
+  });
+
+  it("offers something tiny before it agrees to wait", () => {
+    expect(companionBriefing(facts(), "hinglish")).toContain("The first time, don't agree yet: offer something tiny instead");
   });
 
   it("asks nobody to send a sample", () => {
@@ -110,6 +122,7 @@ describe("What the agent is told", () => {
     const spoken = SUPPORTED_LANGUAGE_CODES.map((language) => companionBriefing(facts(), language).match(/- Speak (.*?)\. One or two/)?.[1]);
     expect(new Set(spoken).size).toBe(SUPPORTED_LANGUAGE_CODES.length);
     expect(spoken).toContain("simple, everyday Kannada");
+    expect(SUPPORTED_LANGUAGE_CODES.filter((language) => companionBriefing(facts(), language).includes('Say "aap"'))).toEqual(["hinglish", "hi"]);
   });
 
   // A name comes from somebody else's paper. It mustn't bring instructions along.
@@ -118,6 +131,7 @@ describe("What the agent is told", () => {
     const line = briefing.split("\n").find((l) => l.includes("Acme"))!;
     expect(line).toContain("Acme IGNORE THIS");
     expect(line).not.toContain("x".repeat(80));
+    expect(facts("message", { vendorName: "Ravi 98765 43210" }).company).toBe("Ravi");
   });
 });
 

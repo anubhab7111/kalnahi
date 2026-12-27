@@ -10,7 +10,7 @@ export interface LineSound {
   left(): number;
   /** Gives what the microphone hears, 30 milliseconds at a time, ready to be sent. */
   listen(onPiece: (piece: string) => void): void;
-  /** Lets go of the microphone too, so that the browser stops showing that it is on. */
+  /** Lets go of the microphone too, so that the browser stops showing that it is on, and of the phone's screen. */
   close(): void;
 }
 
@@ -22,13 +22,24 @@ export async function openSound(): Promise<LineSound> {
   const speaker = new AudioContext({ sampleRate: LINE_RATE });
   let microphone: MediaStream | undefined;
   let ear: AudioContext | undefined;
+  let screenOn: Promise<WakeLockSentinel | null> | undefined;
+  // A phone goes dark while somebody reads, and they leave for WhatsApp to send the message. Either can silence the line.
+  const onScreen = () => {
+    if (document.visibilityState !== "visible") return;
+    void speaker.resume();
+    void ear?.resume();
+    screenOn = navigator.wakeLock?.request("screen").catch(() => null);
+  };
   const close = () => {
+    document.removeEventListener("visibilitychange", onScreen);
+    void screenOn?.then((lock) => lock?.release());
     microphone?.getTracks().forEach((track) => track.stop());
     for (const context of [speaker, ear]) if (context && context.state !== "closed") void context.close();
   };
 
   try {
-    void speaker.resume();
+    onScreen();
+    document.addEventListener("visibilitychange", onScreen);
     microphone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     // In the microphone's own rate, because Firefox can't connect two different ones.
     ear = new AudioContext();

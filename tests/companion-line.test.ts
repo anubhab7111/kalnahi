@@ -24,6 +24,7 @@ interface Request_ {
   path: string;
   headers: Headers;
   body: Record<string, unknown>;
+  givesUp: boolean;
 }
 let asked: Request_[] = [];
 let voiceAgent: () => Response;
@@ -42,7 +43,7 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...settings, DATABASE_URL: `file:${path.join(folder, "test.db")}` })) vi.stubEnv(name, value);
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const { host, pathname, search } = new URL(url);
-    asked.push({ host, path: pathname + search, headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : {} });
+    asked.push({ host, path: pathname + search, headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : {}, givesUp: init?.signal instanceof AbortSignal });
     if (host === "apps.sarvam.ai") return voiceAgent();
     if (pathname === "/translate") return Response.json({ translated_text: "வணக்கம், நான் KalNahi. திறக்கட்டுமா?" });
     if (pathname !== "/v2/systemone") throw new Error(`Nobody expected ${url}`);
@@ -89,6 +90,7 @@ describe("Opening the line", () => {
     expect(lines()).toHaveLength(1);
     expect(lines()[0]!.path).toBe("/api/app-runtime/orgs/org/workspaces/ws/apps/kalnahi-app/url?interaction_type=call");
     expect(lines()[0]!.headers.get("X-API-Key")).toBe("voice-key");
+    expect(lines()[0]!.givesUp).toBe(true);
     const address = new URL(body.line!.address);
     expect(address.href.startsWith(`${LINE}?`)).toBe(true);
     expect(Object.fromEntries(address.searchParams)).toMatchObject({ user_identifier_type: "custom", input_sample_rate: "16000", output_sample_rate: "16000", interaction_type: "call" });
@@ -136,6 +138,12 @@ describe("Opening the line", () => {
     const { task, next } = await visit();
     await start(task.id, next.id);
     expect(await used()).toBe(1);
+  });
+
+  it("can't be asked for over and over in one minute", async () => {
+    const { task, next } = await visit();
+    for (let i = 0; i < 20; i++) expect((await start(task.id, next.id, false)).status).toBe(200);
+    expect((await start(task.id, next.id, false)).status).toBe(429);
   });
 });
 
@@ -258,6 +266,14 @@ describe("An answer on the line", () => {
     await hear(task.id, next.id, "OTP aaya hai 482913", "Card 4111 1111 1111 1111?");
     expect(question().state).toContain("The person answered: OTP aaya hai ••••");
     expect(JSON.stringify(asked)).not.toMatch(/482913|4111/);
+  });
+
+  it("can't be a novel, or come over and over in one minute", async () => {
+    const { task, next } = await visit();
+    await hear(task.id, next.id, "a".repeat(5000), "b".repeat(5000));
+    expect(question().state.length).toBeLessThan(1400);
+    for (let i = 0; i < 19; i++) await hear(task.id, next.id, "हाँ।");
+    expect((await hear(task.id, next.id, "हाँ।")).status).toBe(429);
   });
 
   it("means to go on when Prism doesn't answer", async () => {

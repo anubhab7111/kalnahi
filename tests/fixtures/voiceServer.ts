@@ -64,7 +64,7 @@ export class VoiceServer {
     this.tell({ type: "server.event.user_interrupt" });
     this.tell({ type: "server.event.transcription", role: "user", content });
   }
-  /** The agent says something that takes this many seconds. The sound comes at once, much faster than it plays. */
+  /** The agent says something that takes this many seconds. Its sound may come faster than it plays, so here all of it comes at once. */
   says(content: string, seconds = 2) {
     this.tell({ type: "server.event.transcription", role: "bot", content });
     for (let i = 0; i < seconds * 10; i++) this.tell({ type: "server.media.audio_chunk", status: "pending", audio_base64: toBase64(new Float32Array(1600)) });
