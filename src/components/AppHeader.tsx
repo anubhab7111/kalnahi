@@ -119,6 +119,11 @@ export function AppHeader({ mockMode, onSessionPurged, slim = false }: AppHeader
           This deletes your tasks, messages, call records and everything KalNahi has learned about you. You can&apos;t
           undo it. You&apos;ll start again with the three sample tasks.
         </p>
+        {mockMode === false && (
+          <p className="mt-3">
+            If you used “Do it with me”, Sarvam still has its own recording. KalNahi can&apos;t erase that.
+          </p>
+        )}
         {error && (
           <Notice tone="stop" className="mt-4">
             {error}

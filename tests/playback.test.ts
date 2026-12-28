@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { playAudioResponse, stopAudio, type SpokenLine } from "@/lib/audio";
+import { playAudioResponse, stopAudio, stopLine, takeTheFloor, type SpokenLine } from "@/lib/audio";
 
 /** Playing a voice that is still on its way. The browser's audio element is replaced; what KalNahi does with it is real. */
 
@@ -81,6 +81,28 @@ describe("Playing KalNahi's voice", () => {
     made[0]!.onended!();
     stopAudio();
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  // "Listen" leaves the page when its step is done. It used to cut off KalNahi's "well done" for that step.
+  it("isn't cut off by a line that was played before it", async () => {
+    const [before, now] = [line(), line()];
+    await playAudioResponse(before);
+    await playAudioResponse(now);
+    stopLine(before);
+    stopLine(null);
+    expect(made[1]!.playing).toBe(true);
+    stopLine(now);
+    expect(made[1]!.playing).toBe(false);
+  });
+
+  it("makes room for a live line, and ends it when it speaks again", async () => {
+    await playAudioResponse(line());
+    const hangUp = vi.fn();
+    takeTheFloor(hangUp);
+    expect(made[0]!.playing).toBe(false);
+    expect(hangUp).not.toHaveBeenCalled();
+    await playAudioResponse(line());
+    expect(hangUp).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the recording, so that playing it again costs nothing", async () => {

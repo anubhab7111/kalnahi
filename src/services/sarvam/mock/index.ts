@@ -222,5 +222,11 @@ export function createMockSarvamAdapters(): SarvamAdapterSuite {
       hear: notInDemo,
       say: notInDemo,
     },
+
+    /** A script can't hold a conversation. In the demo the buttons answer. */
+    companion: {
+      open: async () => null,
+      hear: async () => ({ done: 0, later: 0 }),
+    },
   };
 }

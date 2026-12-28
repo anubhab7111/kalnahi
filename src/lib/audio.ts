@@ -21,6 +21,7 @@ export type PlayResult = "playing" | "blocked" | "stopped" | "unavailable";
 const PATIENCE_MS = 10_000;
 
 let stopCurrent: (() => void) | null = null;
+let current: SpokenLine | null = null;
 /** The recordings of this visit, so that playing one again costs nothing. */
 const recordings = new Map<string, HTMLAudioElement>();
 
@@ -28,6 +29,18 @@ const recordings = new Map<string, HTMLAudioElement>();
 export function stopAudio(): void {
   stopCurrent?.();
   stopCurrent = null;
+  current = null;
+}
+
+/** Stops this line, but nobody who has started to speak after it. */
+export function stopLine(line: SpokenLine | null): void {
+  if (line && line === current) stopAudio();
+}
+
+/** For a voice that isn't played here, such as a live line. It stops whoever is speaking, and `stop` is called when the next one starts. */
+export function takeTheFloor(stop: () => void): void {
+  stopAudio();
+  stopCurrent = stop;
 }
 
 async function recordingOf(url: string): Promise<HTMLAudioElement> {
@@ -53,6 +66,7 @@ async function fetchWhole(url: string): Promise<string> {
 export async function playAudioResponse(line: SpokenLine, onEnd?: () => void): Promise<PlayResult> {
   if (typeof window === "undefined") return "unavailable";
   stopAudio();
+  current = line;
 
   let ended = false;
   const finish = () => {

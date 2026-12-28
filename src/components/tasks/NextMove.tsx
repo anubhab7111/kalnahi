@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, FileText, MessageSquareText, PhoneCall } from "lucide-react";
+import { Check, FileText, Headset, MessageSquareText, PhoneCall } from "lucide-react";
 import { button } from "@/components/ui/button";
 import type { ComputedUiPolicy } from "@/domain/policyEngine";
 import { ListenButton } from "./ListenButton";
@@ -11,6 +11,8 @@ interface NextMoveProps {
   memory: MemoryCard | null;
   policy: ComputedUiPolicy;
   hasDocument: boolean;
+  /** Set when KalNahi can stay with them while they do this step. */
+  companion: { demo: boolean; onStart: () => void } | null;
   onOpen: (section: "document" | "message") => void;
   onDone: (step: TaskStep) => void;
   onReplayed: () => void;
@@ -18,14 +20,14 @@ interface NextMoveProps {
 }
 
 /** Where you left off, and the one thing to do now. In guided mode it shows a single step, large. */
-export function NextMove({ taskId, steps, memory, policy, hasDocument, onOpen, onDone, onReplayed, onSilent }: NextMoveProps) {
+export function NextMove({ taskId, steps, memory, policy, hasDocument, companion, onOpen, onDone, onReplayed, onSilent }: NextMoveProps) {
   const current = steps.find((s) => s.isCompleted !== 1);
   const guided = policy.stepGranularity === "atomic";
   const size = guided ? "lg" : "md";
 
   if (!current) {
     return (
-      <section className="on-plate rounded-lg bg-plate p-6 text-plate-ink sm:p-8" aria-labelledby="next-title">
+      <section id="next-step" tabIndex={-1} className="on-plate rounded-lg bg-plate p-6 text-plate-ink sm:p-8" aria-labelledby="next-title">
         <h2 id="next-title" className="text-3xl">
           Finished. Today, not tomorrow.
         </h2>
@@ -55,7 +57,7 @@ export function NextMove({ taskId, steps, memory, policy, hasDocument, onOpen, o
   const canTick = !actionTicksIt && (guided || current.stepType === "make_call" || current.stepType === "review_doc");
 
   return (
-    <section className="rounded-lg bg-board p-6 sm:p-8" aria-labelledby="next-title">
+    <section id="next-step" tabIndex={-1} className="rounded-lg bg-board p-6 sm:p-8" aria-labelledby="next-title">
       {guided ? (
         <>
           <p className="font-semibold">
@@ -85,7 +87,20 @@ export function NextMove({ taskId, steps, memory, policy, hasDocument, onOpen, o
             I&apos;ve done this
           </button>
         )}
+        {companion && (
+          <button type="button" id="do-it-with-me" onClick={companion.onStart} className={button("quiet", size)} aria-describedby="do-it-with-me-note">
+            <Headset className="size-5" aria-hidden="true" />
+            Do it with me
+          </button>
+        )}
       </div>
+      {companion && (
+        <p id="do-it-with-me-note" className="mt-3 max-w-prose text-sm">
+          {companion.demo
+            ? "“Do it with me”: KalNahi stays with you while you do this. In the demo you answer with buttons."
+            : "“Do it with me”: KalNahi stays on the line while you do this, for up to 3 minutes. Sarvam records it and keeps the recording, so never say an OTP or PIN."}
+        </p>
+      )}
     </section>
   );
 }

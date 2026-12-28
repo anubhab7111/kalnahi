@@ -66,7 +66,7 @@ describe("The step to do now", () => {
   const buttons = (title: string, stepType: TaskStep["stepType"], hasDocument: boolean) => {
     const steps = [{ id: "s_1", stepOrder: 1, title, descriptionPlain: "", stepType, isCompleted: 0, completedAt: null }];
     const policy = { stepGranularity: "standard", autoAudioRecap: false } as ComputedUiPolicy;
-    const html = renderToStaticMarkup(createElement(NextMove, { taskId: "tsk_1", steps, memory: null, policy, hasDocument, onOpen: nothing, onDone: nothing, onReplayed: nothing, onSilent: nothing }));
+    const html = renderToStaticMarkup(createElement(NextMove, { taskId: "tsk_1", steps, memory: null, policy, hasDocument, companion: null, onOpen: nothing, onDone: nothing, onReplayed: nothing, onSilent: nothing }));
     return [...html.matchAll(/<(?:a|button)[^>]*>(.*?)<\/(?:a|button)>/gs)].map((m) => m[1]!.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'"));
   };
 
