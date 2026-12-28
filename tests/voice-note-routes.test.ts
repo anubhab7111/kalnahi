@@ -408,15 +408,20 @@ describe("A recording becomes the note", () => {
       expect(times()).toBe(2);
     });
 
-    // Saaras takes 30 seconds at a time.
-    it("and hears a long one in pieces", async () => {
+    // Saaras takes 30 seconds at a time. In a real note a cut went through "950", and Saaras heard 950 and 80.
+    it.each<[string, [string, number], [string, number], string[]]>([
+      ["between two sentences", ["01", 10], ["23456", 25], ["01", "23456"]],
+      ["not at all if it's short enough", ["01", 10], ["234", 15], ["01234"]],
+      ["within a sentence only if that alone is too long", ["01", 10], ["2345", 40], ["01", "23", "45"]],
+    ])("and cuts a long one %s", async (_, first, rest, expected) => {
       const id = await noteToSay();
-      copies = (text) => (text === OPENING.kn ? sound("01234", 31) : sound("56789", 31));
+      copies = (text) => (text === OPENING.kn ? sound(...first) : sound(...rest));
       const words = NOTE_KN.split(" ");
-      hears = [PERMISSION.en, ...[words.slice(0, 5), words.slice(5, 10), words.slice(10)].map((part) => part.join(" "))];
+      const each = Math.ceil(words.length / expected.length);
+      hears = [PERMISSION.en, ...expected.map((_, i) => words.slice(i * each, (i + 1) * each).join(" "))];
       expect((await send(id)).status).toBe(200);
       const pieces = await Promise.all(requests("/speech-to-text").slice(1).map((a) => (field(a, "file") as Blob).text()));
-      expect(pieces).toEqual(["0123", "4567", "89"]);
+      expect(pieces).toEqual(expected);
     });
   });
 

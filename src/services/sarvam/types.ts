@@ -126,6 +126,8 @@ export interface Sound {
   bytes: Uint8Array<ArrayBuffer>;
   mimeType: "audio/wav" | "audio/mpeg";
   seconds: number;
+  /** What it was put together from: a sentence or two each. */
+  parts?: ReadonlyArray<Pick<Sound, "bytes" | "seconds">>;
 }
 
 /** What the demo makes up a message from. */

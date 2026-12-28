@@ -2,7 +2,7 @@ import type { SupportedLanguage } from "@/domain/languages";
 import { VERBS_SHOW_THE_SPEAKER, cantBeSaid, inParts, numbersAreFrom, sameNote } from "@/domain/voiceNote";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { LANGUAGE_TO_BCP47, type SarvamAdapterSuite } from "../types";
+import { LANGUAGE_TO_BCP47, type SarvamAdapterSuite, type Sound } from "../types";
 import { askPrism } from "./prism";
 import { sarvamFetch } from "./request";
 import { SCRIPTS, spokenLanguage } from "./spokenLanguage";
@@ -63,6 +63,27 @@ const IN_HINDI_LETTERS = [
   "Answer with the text only.",
 ].join("\n");
 
+/**
+ * A long note for Saaras. MP3 is a row of small frames, so it could be cut anywhere, but a cut through "950" was heard as 950
+ * and 80. So it's cut between sentences, and within one only if that alone is too long.
+ */
+function inPieces({ bytes, seconds, parts = [{ bytes, seconds }] }: Sound): Sound["bytes"][][] {
+  const pieces: Array<{ bytes: Sound["bytes"][]; seconds: number }> = [];
+  for (const part of parts) {
+    const count = Math.max(1, Math.ceil(part.seconds / PIECE_SECONDS));
+    const size = Math.ceil(part.bytes.length / count);
+    for (let i = 0; i < count; i++) {
+      const slice = part.bytes.slice(i * size, (i + 1) * size);
+      const last = pieces.at(-1);
+      if (last && last.seconds + part.seconds / count <= PIECE_SECONDS) {
+        last.bytes.push(slice);
+        last.seconds += part.seconds / count;
+      } else pieces.push({ bytes: [slice], seconds: part.seconds / count });
+    }
+  }
+  return pieces.map((piece) => piece.bytes);
+}
+
 /** The message as a voice note (ADR-025). The wording of both questions to Prism comes from 98 scored notes. */
 export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
   async write({ message, language, speaker }) {
@@ -111,13 +132,10 @@ export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
     }),
 
   async hear({ sound, language }) {
-    // MP3 is a row of small frames, so a long note can be cut anywhere.
-    const count = Math.max(1, Math.ceil(sound.seconds / PIECE_SECONDS));
-    const size = Math.ceil(sound.bytes.length / count);
     const heard = await Promise.all(
-      Array.from({ length: count }, async (_, i) => {
+      inPieces(sound).map(async (piece) => {
         const form = new FormData();
-        form.append("file", new Blob([sound.bytes.slice(i * size, (i + 1) * size)], { type: sound.mimeType }), sound.mimeType === "audio/wav" ? "voice.wav" : "note.mp3");
+        form.append("file", new Blob(piece, { type: sound.mimeType }), sound.mimeType === "audio/wav" ? "voice.wav" : "note.mp3");
         form.append("model", "saaras:v4");
         form.append("language_code", LANGUAGE_TO_BCP47[language]);
         form.append("mode", language === "hinglish" ? "translit" : "transcribe");
@@ -141,7 +159,7 @@ export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
     try {
       // In one piece a note of 17 seconds took Sarvam 15 seconds. MP3 files can be put one after the other.
       const parts = await Promise.all(inParts(words).map(part));
-      return { bytes: Uint8Array.from(Buffer.concat(parts.map((p) => p.bytes))), mimeType: "audio/mpeg", seconds: parts.reduce((sum, p) => sum + p.seconds, 0) };
+      return { bytes: Uint8Array.from(Buffer.concat(parts.map((p) => p.bytes))), mimeType: "audio/mpeg", seconds: parts.reduce((sum, p) => sum + p.seconds, 0), parts };
     } catch (err) {
       if (!(err instanceof AppError) || err.code !== "SARVAM_UPSTREAM_ERROR") throw err;
       throw new AppError(err.code, "KalNahi can't make a voice note right now. Try again later, or send the message as text.", 502, true);
