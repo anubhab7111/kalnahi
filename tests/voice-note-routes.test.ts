@@ -383,6 +383,7 @@ describe("A recording becomes the note", () => {
       ["another amount", NOTE_KN.replace("2,200", "22,000")],
       ["everything but that it's made by AI", NOTE_KN.replace(OPENING.kn, "")],
       ["everything but the amount", NOTE_KN.replace("₹2,200 ", "")],
+      ["one word too many at the end", `${NOTE_KN} ಟೋರಿ.`],
     ])("and makes it again if it says %s", async (_wrong, heard) => {
       const id = await noteToSay();
       hears = [PERMISSION.en, heard, NOTE_KN];
@@ -394,6 +395,13 @@ describe("A recording becomes the note", () => {
     it("but takes it the second time when only the digits are missing", async () => {
       const id = await noteToSay();
       hears = [PERMISSION.en, NOTE_KN.replace("₹2,200", "ಎರಡು ಸಾವಿರದ ಇನ್ನೂರು ರೂಪಾಯಿ")];
+      expect((await send(id)).status).toBe(200);
+      expect(times()).toBe(2);
+    });
+
+    it("and takes it the second time when it ends the same way again", async () => {
+      const id = await noteToSay();
+      hears = [PERMISSION.en, `${NOTE_KN} ಟೋರಿ.`];
       expect((await send(id)).status).toBe(200);
       expect(times()).toBe(2);
     });

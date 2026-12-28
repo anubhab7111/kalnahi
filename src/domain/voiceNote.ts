@@ -195,9 +195,12 @@ export const mayBeSaid = ({ money, risky }: NoteRisk) => money < RISK_LIMIT && r
 /** The dot under a letter. 105B writes "प्लीज" for "प्लीज़". */
 const DOT = /[\u093c\u09bc\u0a3c\u0abc\u0b3c]/g;
 
+/** The words alone, without what Saaras writes in its own way: those dots, numbers and rupees. */
+const lettersOf = (text: string) => text.normalize("NFC").toLowerCase().replace(DOT, "").replace(RUPEES, " ").replace(/[^\p{L}\p{M}]+/gu, " ").trim();
+
 /** The words as runs of three letters, which survive a different spelling and a word that got lost. */
 function runs(text: string): Map<string, number> {
-  const letters = ` ${text.normalize("NFC").toLowerCase().replace(DOT, "").replace(RUPEES, " ").replace(/[^\p{L}\p{M}]+/gu, " ").trim()} `;
+  const letters = ` ${lettersOf(text)} `;
   const found = new Map<string, number>();
   for (let i = 0; i + 3 <= letters.length; i++) found.set(letters.slice(i, i + 3), (found.get(letters.slice(i, i + 3)) ?? 0) + 1);
   return found;
@@ -243,6 +246,12 @@ export function saysTheNote(heard: string, note: string, language: SupportedLang
   const words = /^[a-z]/i.test(madeByAi) ? note : note.replace(/\p{Script=Latin}+/gu, " ");
   return AI.test(first) && isThere(madeByAi, first, ENOUGH_SAID) && isThere(words, heard, ENOUGH_SAID) && amountsIn(heard, true).every((amount) => amounts.has(amount));
 }
+
+/**
+ * Whether the last word that was heard is also the last one of the note. Now and then a copied voice goes on for a moment, as in
+ * "by 5 January. Tori." In 127 real notes the last three letters gave that away, and there was no false alarm.
+ */
+export const endsLike = (heard: string, note: string) => lettersOf(note).replaceAll(" ", "").slice(-24).includes(lettersOf(heard).split(" ").at(-1)!.slice(-3));
 
 /** Whether every amount was heard. In all tests Saaras wrote them as digits, 21 amounts in ten languages. */
 export function namesEveryAmount(heard: string, note: string): boolean {

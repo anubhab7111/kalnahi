@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from "@/domain/languages";
-import { OPENING, PERMISSION, cantBeSaid, gavePermission, inParts, mayBeSaid, namesEveryAmount, numbersAreFrom, partToSay, sameNote, saysTheNote, wholeNote } from "@/domain/voiceNote";
+import { OPENING, PERMISSION, cantBeSaid, endsLike, gavePermission, inParts, mayBeSaid, namesEveryAmount, numbersAreFrom, partToSay, sameNote, saysTheNote, wholeNote } from "@/domain/voiceNote";
 import { MAY_BE_SAID, NEVER_SAID } from "./fixtures/noteLines";
 import { AI_HEARD, AMOUNTS_HEARD, IN_HINDI_LETTERS, NOTES_HEARD, OPENING_HEARD, PERMISSION_HEARD } from "./fixtures/readAloud";
 
@@ -337,6 +337,17 @@ describe("Listening to the note before anybody else does", () => {
     expect(namesEveryAmount(heard("one thousand two hundred and fifty"), note)).toBe(true);
     expect(saysTheNote(heard("one thousand two hundred"), note, "en")).toBe(false);
     expect(saysTheNote(heard("one two hundred and fifty"), note, "en")).toBe(false);
+  });
+
+  // Now and then a copied voice goes on for a moment after the last word. These four are real.
+  it.each(["Tori.", "What is the", "but.", "to."])("notices a sound that nobody wrote at the end: %s", (sound) => {
+    const note = "Hello, I paid 1,250 rupees for the delivery, but it never came. Please refund it by 5 January.";
+    expect(endsLike(`${OPENING.en} Hello, I paid ₹1250 for the delivery. But it never came. Please refund it by fifth January.`, note)).toBe(true);
+    expect(endsLike(`${OPENING.en} Hello, I paid ₹1250 for the delivery. But it never came. Please refund it by fifth January. ${sound}`, note)).toBe(false);
+  });
+
+  it.each([...withAmounts.map(({ said, heard }) => [heard, said] as const), ...NOTES_HEARD.map(({ note, heard }) => [heard, note] as const)])("takes other spellings for the same end: %s", (heard, note) => {
+    expect(endsLike(heard, note)).toBe(true);
   });
 
   // Whoever gets it has to know, so this line isn't one word among many.
