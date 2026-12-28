@@ -1,3 +1,4 @@
+import { withRupees } from "@/domain/amountsAloud";
 import type { SupportedLanguage } from "@/domain/languages";
 import { VERBS_SHOW_THE_SPEAKER, cantBeSaid, inParts, numbersAreFrom, sameNote } from "@/domain/voiceNote";
 import { AppError } from "@/lib/errors";
@@ -101,12 +102,13 @@ export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
         `You don't know whether the person is a man or a woman, so no verb may show it. Write ${neutral[0]}, never ${neutral[1]}. Only if the message shows it, the note does too.`,
       "Answer with the spoken words only.",
     ];
-    return askUntil(
-      (words) => words.length <= MOST_LETTERS && numbersAreFrom(words, message) && !cantBeSaid(words),
+    const words = await askUntil(
+      (answer) => answer.length <= MOST_LETTERS && numbersAreFrom(answer, message) && !cantBeSaid(answer),
       system.filter(Boolean).join("\n"),
       `THE MESSAGE:\n"""${message}"""\n\nWrite what the person says aloud, all of it in ${tongue}.`,
       0.2
     );
+    return withRupees(words, message, language);
   },
 
   // Nobody should send a note without knowing what it says, so without an answer there is no note.

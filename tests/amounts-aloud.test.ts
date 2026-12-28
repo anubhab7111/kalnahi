@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsAloud, amountsIn } from "@/domain/amountsAloud";
+import { amountsAloud, amountsIn, withRupees } from "@/domain/amountsAloud";
 import { SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from "@/domain/languages";
 
 /**
@@ -118,4 +118,31 @@ describe("Amounts, however they are written", () => {
     ["₹2 million, and 500 for Lakhan", [2000000, 500]],
     ["Pack B, 2 times, 10:30 AM, plan K", []],
   ])("are the same in %s", (text, amounts) => expect(amountsIn(text)).toEqual(amounts));
+});
+
+/**
+ * For the sample bill 105B wrote "पैक बी के 2,200 दो बार" in 4 of 12 notes. Said aloud, that is 2,202: Saaras heard it three
+ * times out of three, and KalNahi refused its own note.
+ */
+describe("Amounts that 105B wrote without the rupees", () => {
+  const BILL = "Invoice (₹18,450) mein Pack B (₹2,200) do baar hai. Order 4419, 10 din ho gaye.";
+
+  it.each<[SupportedLanguage, string, string]>([
+    ["hi", "इनवॉइस 18,450 में पैक बी के 2,200 दो बार हैं।", "इनवॉइस 18,450 रुपये में पैक बी के 2,200 रुपये दो बार हैं।"],
+    ["hinglish", "Pack B 2,200 do baar hai", "Pack B 2,200 rupaye do baar hai"],
+    ["pa", "ਪੈਕ ਬੀ 2,200 ਦੋ ਵਾਰ ਹੈ।", "ਪੈਕ ਬੀ 2,200 ਰੁਪਏ ਦੋ ਵਾਰ ਹੈ।"],
+    ["mr", "पॅक बी २,२०० दोन वेळा आहे.", "पॅक बी २,२०० रुपये दोन वेळा आहे."],
+    ["en", "Pack B is there twice in invoice 18450. Please check.", "Pack B is there twice in invoice 18450 rupees. Please check."],
+    ["ta", "பேக் பி (2,200) இரண்டு முறை உள்ளது.", "பேக் பி (2,200 ரூபாய்) இரண்டு முறை உள்ளது."],
+  ])("get them back, in %s", (language, note, whole) => expect(withRupees(note, BILL, language)).toBe(whole));
+
+  it.each(["₹2,200", "Rs. 2200", "2,200 rupaye", "2200/-", "২,২০০ টাকা"])("whichever way the message says that it's money: %s", (amount) =>
+    expect(withRupees("पैक बी के 2,200 दो बार हैं।", `Pack B ${amount} do baar hai`, "hi")).toBe("पैक बी के 2,200 रुपये दो बार हैं।"));
+
+  it.each([
+    ["it says so already", "पैक बी के 2,200 रुपये दो बार हैं।"],
+    ["it has the sign", "पैक बी (₹2,200) दो बार है, यानी Rs. 2,200 या 2,200/- ज़्यादा।"],
+    ["an ending stands between", "2,200-க்கு இரண்டு முறை, 18,450ல் இருந்து"],
+    ["it isn't money in the message", "ऑर्डर 4419 को 10 दिन हो गए, 11:30 बजे।"],
+  ])("stay as they are when %s", (_, note) => expect(withRupees(note, BILL, "hi")).toBe(note));
 });

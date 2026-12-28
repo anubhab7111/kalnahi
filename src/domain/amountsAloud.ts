@@ -62,6 +62,32 @@ const SIGN = String.raw`(?:₹|(?<![\p{L}\p{M}])(?:rs|inr|रु)\.?)\s?`;
 /** 18,450 and 1,05,000, but not "12,13 or 14 January". */
 const WITH_COMMAS = String.raw`\d{1,3}(?:,\d{2,3})*,\d{3}`;
 const RUPEES_NEXT = new RegExp(String.raw`^\s?${RUPEES.source}`, "iu");
+const NUMBER = String.raw`(${WITH_COMMAS}|\d+)(\.\d{1,2})?(?![\d:]|[.,]\d)`;
+const UNIT = String.raw`\s((?:${CRORE}|${LAKH}|${THOUSAND}|million)[\p{L}\p{M}]*)|\s?(${Object.keys(SHORT).join("|")})(?![\p{L}\p{M}])`;
+/** Its parts: the sign, the digits, the paise, a unit in words, a short one, and "/-". */
+const AMOUNT = new RegExp(String.raw`(?:(${SIGN})|(?<![\p{L}\p{N}.,]))${NUMBER}(?:${UNIT}|(?![a-z]))(\/-)?`, "giu");
+
+/**
+ * The note with the rupees that 105B left out. Everybody hears 2,202 in "पैक बी के 2,200 दो बार", so an amount that is money
+ * in the message says so in the note too. Not if an ending stands between, as in "2,200-க்கு".
+ */
+export function withRupees(note: string, message: string, language: SupportedLanguage): string {
+  const amounts = (text: string) =>
+    [...latinDigits(text).matchAll(AMOUNT)].map((found) => {
+      const [all, sign, , , big, short, dash] = found;
+      const end = found.index + all.length;
+      return { value: amountsIn(all)[0], end, bare: !big && !short, isMoney: Boolean(sign ?? dash) || RUPEES_NEXT.test(text.slice(end)) };
+    });
+  const money = new Set(amounts(message).flatMap(({ isMoney, value }) => (isMoney && value ? [value] : [])));
+  let whole = "";
+  let done = 0;
+  for (const { value, end, bare, isMoney } of amounts(note)) {
+    if (isMoney || !bare || !value || !money.has(value) || /^[\p{L}\p{M}\u200c\u200d-]/u.test(note.slice(end))) continue;
+    whole += `${note.slice(done, end)} ${WORDS[language].rupees}`;
+    done = end;
+  }
+  return whole + note.slice(done);
+}
 
 /**
  * The same text with "₹18,450" as "18 हज़ार 450 रुपये". In a long sentence a copied voice said "eighteen, four hundred and
@@ -70,11 +96,8 @@ const RUPEES_NEXT = new RegExp(String.raw`^\s?${RUPEES.source}`, "iu");
 export function amountsAloud(text: string, language: SupportedLanguage): string {
   const { rupees, hundreds, ...many } = WORDS[language];
   const plainText = latinDigits(text).normalize("NFC");
-  const number = String.raw`(${WITH_COMMAS}|\d+)(\.\d{1,2})?(?![\d:]|[.,]\d)`;
-  const unit = String.raw`\s((?:${CRORE}|${LAKH}|${THOUSAND}|million)[\p{L}\p{M}]*)|\s?(${Object.keys(SHORT).join("|")})(?![\p{L}\p{M}])`;
-  const amount = new RegExp(String.raw`(?:(${SIGN})|(?<![\p{L}\p{N}.,]))${number}(?:${unit}|(?![a-z]))(\/-)?`, "giu");
 
-  return plainText.replace(amount, (all: string, sign?: string, digits = "", paise = "", big?: string, short?: string, dash?: string, at = 0) => {
+  return plainText.replace(AMOUNT, (all: string, sign?: string, digits = "", paise = "", big?: string, short?: string, dash?: string, at = 0) => {
     const named = RUPEES_NEXT.test(plainText.slice(at + all.length));
     const money = Boolean(sign ?? dash);
     if (!money && !named && !digits.includes(",")) return all;
