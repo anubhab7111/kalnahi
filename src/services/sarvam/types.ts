@@ -120,6 +120,14 @@ export interface SecondOpinionResult {
   recommendedAction: string;
 }
 
+/** What the browser needs to join a live line. */
+export interface LiveLine {
+  /** Signed for one conversation, so the key stays on the server. */
+  address: string;
+  /** What the browser sends first: the language, KalNahi's first words, and all that the agent may know. */
+  hello: Record<string, unknown>;
+}
+
 /** Where a search is going on at Sarvam. */
 export interface SearchTicket {
   conversationId: string;
@@ -220,5 +228,12 @@ export interface SarvamAdapterSuite {
     answer(ticket: SearchTicket): Promise<{ picked: string[]; results: string[] } | null>;
     /** Removes the question and the answer at Sarvam. Never fails. */
     forget(ticket: SearchTicket): Promise<void>;
+  };
+  /** A live voice that stays with somebody while they do one step. Sarvam runs the talk, and the app acts on it. */
+  companion: {
+    /** Null when there is only the script. */
+    open(input: { greeting: string; briefing: string; language: SupportedLanguage }): Promise<LiveLine | null>;
+    /** How sure Prism is that an answer says that the step is done, or that they don't want to do it now. */
+    hear(input: { step: string; asked: string; said: string }): Promise<{ done: number; later: number }>;
   };
 }

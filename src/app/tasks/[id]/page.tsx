@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { flushSync } from "react-dom";
 import { ArrowLeft, ChevronDown, Clock } from "lucide-react";
 import { AdaptationDiffToast, type AdaptationDiff } from "@/components/adaptive/AdaptationDiffToast";
 import { AdaptationTrace } from "@/components/adaptive/AdaptationTrace";
 import { describeChange } from "@/components/adaptive/diff";
 import { AppHeader } from "@/components/AppHeader";
 import { DocumentPanel, documentNoun } from "@/components/tasks/DocumentPanel";
+import { CompanionBar } from "@/components/tasks/DoItWithMe";
 import { DraftEditor } from "@/components/tasks/DraftEditor";
 import { IfNoAnswer } from "@/components/tasks/IfNoAnswer";
 import { NextMove } from "@/components/tasks/NextMove";
@@ -22,12 +24,14 @@ import { Notice } from "@/components/ui/Notice";
 import { ProgressLine } from "@/components/ui/ProgressLine";
 import { Struck } from "@/components/ui/Struck";
 import { otherSideName } from "@/domain/callScripts";
+import { companionJob } from "@/domain/companion";
 import { recipientFor } from "@/domain/contacts";
 import type { SupportedLanguage } from "@/domain/languages";
 import { describeLink, percent } from "@/domain/plainLanguage";
 import { tellingStep } from "@/domain/reminder";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
+import { useCompanion } from "@/hooks/useCompanion";
 import { RequestError, postJson, request } from "@/lib/api";
 import { playAudioResponse, type SpokenLine } from "@/lib/audio";
 import { cn, formatDue, formatInr, formatWhen, nowIso } from "@/lib/utils";
@@ -37,7 +41,7 @@ type SectionId = "steps" | "document" | "message" | "more";
 export default function TaskPage() {
   const { id: taskId } = useParams<{ id: string }>();
   const [data, setData] = useState<TaskDetail | null>(null);
-  const [mockMode, setMockMode] = useState<boolean | null>(null);
+  const [health, setHealth] = useState<{ mockMode: boolean; companion: boolean } | null>(null);
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [diff, setDiff] = useState<AdaptationDiff | null>(null);
@@ -57,11 +61,11 @@ export default function TaskPage() {
     try {
       const [detail, health] = await Promise.all([
         fetchDetail(),
-        request<{ mockMode: boolean }>("/api/health").catch(() => null),
+        request<{ mockMode: boolean; companion: boolean }>("/api/health").catch(() => null),
       ]);
       setLoadError(null);
       setData(detail);
-      if (health) setMockMode(health.mockMode);
+      if (health) setHealth(health);
     } catch (err) {
       setLoadError({
         message: err instanceof Error ? err.message : "This task didn't load.",
@@ -121,10 +125,35 @@ export default function TaskPage() {
   }
 
   function openSection(section: SectionId) {
-    setTab(section);
-    setUnfolded((current) => new Set(current).add(section));
-    requestAnimationFrame(() => sectionRefs.current[section]?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    // On a phone the section is hidden until its tab is chosen, and nobody can scroll to something hidden.
+    flushSync(() => {
+      setTab(section);
+      setUnfolded((current) => new Set(current).add(section));
+    });
+    sectionRefs.current[section]?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+
+  function putOff() {
+    return change(async () => {
+      const res = await postJson<{ adaptation: { reason: string } }>(`/api/tasks/${taskId}`, { snooze: true }, "PATCH");
+      return res.adaptation;
+    });
+  }
+
+  const mockMode = health?.mockMode ?? null;
+  const withMe = useCompanion({
+    taskId,
+    demo: mockMode === true,
+    steps: data?.steps ?? [],
+    page: {
+      open: (job) => openSection(job === "message" ? "message" : "document"),
+      async setDone(stepId, isCompleted) {
+        await postJson(`/api/tasks/${taskId}/steps/${stepId}`, { isCompleted }, "PATCH");
+        setData(await fetchDetail());
+      },
+      postpone: putOff,
+    },
+  });
 
   if (loadError) {
     return (
@@ -174,6 +203,15 @@ export default function TaskPage() {
   const contact = recipientFor(task);
   const byPhone = Boolean(contact?.phone);
   const sendStep = tellingStep(steps, byPhone);
+  const next = steps.find((s) => s.isCompleted !== 1);
+  const job = health?.companion ? companionJob(data) : null;
+  const companion = job && next && !withMe.on && {
+    demo: mockMode === true,
+    onStart() {
+      dismissDiff();
+      withMe.start(job, next);
+    },
+  };
 
   const sections: Array<{ id: SectionId; tab: string; title: string; body: React.ReactNode }> = [
     {
@@ -248,17 +286,7 @@ export default function TaskPage() {
       <button type="button" onClick={() => void explainSimpler()} disabled={busy} className={button("quiet")}>
         Explain simpler
       </button>
-      <button
-        type="button"
-        disabled={busy}
-        className={button("text")}
-        onClick={() =>
-          void change(async () => {
-            const res = await postJson<{ adaptation: { reason: string } }>(`/api/tasks/${taskId}`, { snooze: true }, "PATCH");
-            return res.adaptation;
-          })
-        }
-      >
+      <button type="button" disabled={busy} className={button("text")} onClick={() => void putOff()}>
         Put it off a day
       </button>
       {task.snoozeCount > 0 && (
@@ -346,7 +374,7 @@ export default function TaskPage() {
     <>
       <AppHeader mockMode={mockMode} />
 
-      <main className={cn("mx-auto px-4 pb-24 pt-4 sm:px-6", guided ? "max-w-4xl" : "max-w-6xl")}>
+      <main className={cn("mx-auto px-4 pt-4 sm:px-6", guided ? "max-w-4xl" : "max-w-6xl", withMe.on ? "pb-80" : "pb-24")}>
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline hover:underline-offset-4">
           <ArrowLeft className="size-5" aria-hidden="true" />
           Your tasks
@@ -385,6 +413,7 @@ export default function TaskPage() {
             memory={memoryCard}
             policy={uiPolicy}
             hasDocument={Boolean(doc)}
+            companion={companion || null}
             onOpen={openSection}
             onDone={(s) => void toggleStep(s)}
             onReplayed={() =>
@@ -470,7 +499,17 @@ export default function TaskPage() {
         )}
       </main>
 
-      <AdaptationDiffToast diff={diff} onDismiss={dismissDiff} />
+      {/* Both belong at the bottom, and together they would cover most of a phone. So this one waits. */}
+      <AdaptationDiffToast diff={withMe.on ? null : diff} onDismiss={dismissDiff} />
+      {withMe.on && (
+        <CompanionBar
+          state={withMe.on.state}
+          title={withMe.on.step.title}
+          opens={withMe.on.job === "message" || !doc ? "message" : documentNoun(doc.docType)}
+          toSend={withMe.on.job === "message" && !isSample(task)}
+          companion={withMe.companion}
+        />
+      )}
     </>
   );
 }

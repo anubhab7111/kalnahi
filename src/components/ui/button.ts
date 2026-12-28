@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "quiet" | "stop" | "onStop" | "text";
+type Variant = "primary" | "quiet" | "stop" | "onStop" | "onPlate" | "text";
 type Size = "md" | "lg";
 
 const BASE =
@@ -11,6 +11,7 @@ const VARIANTS: Record<Variant, string> = {
   quiet: "bg-wash text-ink hover:bg-rule",
   stop: "bg-stop text-white hover:bg-stop-deep",
   onStop: "bg-white text-ink hover:bg-stop-wash",
+  onPlate: "bg-plate-2 text-white hover:bg-ink-2",
   text: "text-ink underline decoration-2 underline-offset-4 hover:decoration-board-deep",
 };
 

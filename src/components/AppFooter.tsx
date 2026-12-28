@@ -11,6 +11,7 @@ const BUILT_ON = [
   ["Mayura", "puts KalNahi's greeting and refusals into nine more languages"],
   ["Token Factory", "gives your bill a second opinion from a different model"],
   ["Cowork", "finds a company's own page when KalNahi doesn't know where to write"],
+  ["Voice Agents", "keeps you company on a live line while you do the next step"],
 ] as const;
 
 export function AppFooter() {

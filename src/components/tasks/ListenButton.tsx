@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Square, Volume2 } from "lucide-react";
 import { button } from "@/components/ui/button";
 import { postJson } from "@/lib/api";
-import { playAudioResponse, stopAudio, type SpokenLine } from "@/lib/audio";
+import { playAudioResponse, stopAudio, stopLine, type SpokenLine } from "@/lib/audio";
 
 interface ListenButtonProps {
   taskId: string;
@@ -33,12 +33,13 @@ export function ListenButton({
   const [phase, setPhase] = useState<"idle" | "loading" | "speaking">("idle");
   const [played, setPlayed] = useState(false);
   const mounted = useRef(true);
+  const spokenHere = useRef<SpokenLine | null>(null);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      stopAudio();
+      stopLine(spokenHere.current);
     };
   }, []);
 
@@ -56,6 +57,7 @@ export function ListenButton({
       });
       if (!mounted.current) return;
       setPhase("speaking");
+      spokenHere.current = spoken;
       const result = await playAudioResponse(spoken, () => mounted.current && setPhase("idle"));
       if (result === "stopped") return;
       setPlayed(true);
