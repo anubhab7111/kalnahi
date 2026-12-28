@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FileText, Mic, Paperclip, Square, X } from "lucide-react";
 import type { Workspace } from "@/components/tasks/types";
@@ -32,6 +32,9 @@ const STARTERS = [
   },
 ];
 
+/** A title, its steps and the first lines of a message, in pixels. */
+const ROOM_FOR_A_PLAN = 280;
+
 interface IntakeComposerProps {
   language: SupportedLanguage;
   onLanguageChange: (language: SupportedLanguage) => void;
@@ -52,6 +55,15 @@ export function IntakeComposer({ language, onLanguageChange, paused, onCreated }
   const [dragging, setDragging] = useState(false);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const progressRef = useRef<HTMLDivElement | null>(null);
+
+  // On a phone the plan would grow below the screen. It comes into view with its first words, and then the page stays put.
+  const writing = stages !== null && Object.keys(texts).length > 0;
+  useEffect(() => {
+    const progress = progressRef.current;
+    if (writing && progress && window.innerHeight - progress.getBoundingClientRect().bottom < ROOM_FOR_A_PLAN)
+      progress.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [writing]);
 
   const recorder = useRecorder(setClip, () =>
     setError("KalNahi can't use the microphone. Allow it in your browser, or type the note instead.")
@@ -181,7 +193,7 @@ export function IntakeComposer({ language, onLanguageChange, paused, onCreated }
 
         {stages ? (
           <>
-            <div className="mt-6" role="status">
+            <div ref={progressRef} className="mt-6 scroll-mt-4" role="status">
               <IntakeProgress stages={stages} states={states} />
             </div>
             <PlanSoFar texts={texts} />
