@@ -45,7 +45,7 @@ describe("How sure KalNahi is", () => {
 
 describe("The note box", () => {
   const box = (paused: string | null) =>
-    renderToStaticMarkup(createElement(IntakeComposer, { language: "en", onLanguageChange: () => undefined, mockMode: false, paused, onCreated: async () => undefined }));
+    renderToStaticMarkup(createElement(IntakeComposer, { language: "en", onLanguageChange: () => undefined, paused, onCreated: () => undefined }));
   const startButton = (html: string) => html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
 
   it("says that new notes are paused before anybody types one", () => {

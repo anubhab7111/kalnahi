@@ -1,6 +1,7 @@
 import { ZodError, type z } from "zod";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { partialJson, type PartialJson } from "@/lib/partialJson";
 import { clamp01, indiaDay } from "@/lib/utils";
 import type { SupportedLanguage } from "@/domain/policyEngine";
 import { withNumbersFrom } from "@/domain/copiedNumbers";
@@ -8,12 +9,14 @@ import type { PrismScores } from "@/domain/firewall";
 import { LANGUAGE_NAMES, mapBcp47ToSupportedLanguage } from "@/domain/languages";
 import { ownWords } from "../ownWords";
 import { withStepToSend } from "./sendStep";
-import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type ParsedDocumentResult, type SarvamAdapterSuite } from "../types";
+import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type DraftProgress, type ParsedDocumentResult, type PlanSoFar, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
+import { askChat } from "./chat";
 import { companion } from "./companion";
 import { companySearch } from "./companySearch";
 import { documentText, type DocAiResults } from "./documentText";
 import { askPrism, type PrismResponse } from "./prism";
+import { closedTasks, factsSoFar, messageSoFar, planSoFar } from "./soFar";
 import { sarvamFetch } from "./request";
 import { spokenLanguage } from "./spokenLanguage";
 import { streamVoice } from "./voice";
@@ -40,10 +43,18 @@ function extractJsonObject(raw: string): string {
   return raw.trim();
 }
 
-interface ChatCompletionResponse {
-  choices?: Array<{ finish_reason?: string; message?: { content?: string | null } }>;
-  usage?: { completion_tokens_details?: { reasoning_tokens?: number } };
+/** 105B writes faster than anybody reads, so its words are looked at a few times a second. */
+function nowAndThen(look: (soFar: string) => void, everyMs = 40) {
+  let last = -Infinity;
+  return (soFar: string) => {
+    if (performance.now() - last < everyMs) return;
+    last = performance.now();
+    look(soFar);
+  };
 }
+
+/** How long to wait before each look at a document that is being read: often at first, and 15 seconds in all. Sarvam allows 6,000 looks a minute. */
+const LOOK_AGAIN_MS = [...Array<number>(20).fill(300), ...Array<number>(9).fill(1000)];
 
 interface DocAiJobResponse {
   job_id?: string;
@@ -96,13 +107,14 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     shape: z.ZodType<T, z.ZodTypeDef, unknown>;
     /** What to tell the person if both answers are unusable. */
     problem: string;
+    /** Sees the answer while it is being written. Only the first try is streamed: the second is the safe one. */
+    onPart?: (part: PartialJson) => void;
   }): Promise<T> {
+    const { onPart } = input;
     const repair = withNumbersFrom(input.user);
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const { content, finishReason, usage } = await askChat(
+        {
           model: "sarvam-105b",
           messages: [
             { role: "system", content: input.system },
@@ -111,10 +123,9 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           temperature: 0.25,
           reasoning_effort: "none",
           max_tokens: 4000,
-        }),
-      });
-      const choice = res.choices?.[0];
-      const content = choice?.message?.content ?? "";
+        },
+        { onText: attempt === 1 && onPart ? nowAndThen((soFar) => onPart(partialJson(soFar))) : undefined }
+      );
       try {
         return input.shape.parse(JSON.parse(extractJsonObject(content), (_, value: unknown) => (typeof value === "string" ? repair(value) : value)));
       } catch (err) {
@@ -122,9 +133,9 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         logger.warn("sarvam_answer_unusable", {
           attempt,
           problem: err instanceof ZodError ? err.issues.map((i) => `${i.path.join(".")} ${i.code}`).join(", ") : "not JSON",
-          finishReason: choice?.finish_reason,
+          finishReason,
           length: content.length,
-          thinking: res.usage?.completion_tokens_details?.reasoning_tokens,
+          thinking: usage?.completion_tokens_details?.reasoning_tokens,
         });
       }
     }
@@ -177,7 +188,8 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
   /** A first message for a task, from the person's note. */
   async function writeMessage(
     { language, simplicityPref, contextSummary, ...facts }: Omit<DraftGenerationInput, "currentMessage">,
-    problem: string
+    problem: string,
+    onProgress?: DraftProgress
   ) {
     const note = contextSummary.slice(0, 800);
     const noCallsYet = (await alreadyContacted(facts.taskTitle, facts.vendorName, note))
@@ -194,6 +206,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
       user: JSON.stringify({ ...facts, keepVerySimple: simplicityPref >= 0.65, contextSummary: note }),
       shape: MESSAGE,
       problem,
+      onPart: onProgress && ((part) => onProgress(messageSoFar(part, withNumbersFrom(JSON.stringify(facts) + note)))),
     });
   }
 
@@ -201,7 +214,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     isMock: false,
 
     llm: {
-      async decomposeTasks({ text, language, documentContext, simplicityPref }) {
+      async decomposeTasks({ text, language, documentContext, simplicityPref, onProgress }) {
         // When 105B got a document as the note too, it looked for a second subject: "HDFC Bank late fee", from an IndiGo notice.
         const note = ownWords(text, documentContext);
         const { onlyThisPaper, nobodyElse, theyMustAct } = await judgeNote(note, documentContext);
@@ -247,35 +260,76 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
 
         const problem = "KalNahi couldn't make a plan this time. Nothing was added, and your note is still here. Try again.";
         const printed = documentContext?.dueDate;
-        const plan = await askForJson({ system, user: source, shape: planFrom(source, printed), problem });
+        const shape = planFrom(source, printed);
+        const repair = withNumbersFrom(source);
+        type PlannedTask = z.output<typeof shape>["tasks"][number];
 
-        const planned = onlyThisPaper ? plan.tasks.slice(0, 1) : plan.tasks;
-        const [first] = planned;
-        if (first && printed && (!first.dueDate || printed < first.dueDate)) first.dueDate = printed;
+        let soFar: PlanSoFar = { tasks: [] };
+        /** Messages that 105B forgot, by the number of their task. */
+        const written: Record<number, string> = {};
+        const report = () => onProgress?.({ tasks: soFar.tasks.map((task, i) => ({ ...task, message: written[i] || task.message })) });
 
         // Now and then 105B plans a dispute, a call or an email and forgets the message for it, or leaves a blank in it.
-        const tasks = await Promise.all(
-          planned.map(async (task) => {
-            const otherSteps = task.steps.filter((s) => s.stepType !== "send_draft");
-            if (nobodyElse && otherSteps.length > 0) return { ...task, draft: null, steps: otherSteps };
-            const { title, category, vendorName, referenceId, amountInr } = task;
-            const involvesOthers = theyMustAct || category === "refund_dispute" || task.steps.some((s) => s.stepType === "send_draft" || s.stepType === "make_call");
-            if (!task.draft && !involvesOthers) return task;
-            const steps = withStepToSend(task.steps, language);
-            if (task.draft) return { ...task, steps };
-            const message = await writeMessage(
-              { taskTitle: title, category, vendorName, referenceId, amountInr, channel: "email", language, tone: "balanced", simplicityPref, contextSummary: text },
-              problem
-            );
-            return { ...task, steps, draft: { channel: "email" as const, ...message } };
-          })
-        );
+        async function finish({ steps, draft, ...task }: PlannedTask, i: number): Promise<Pick<PlannedTask, "steps" | "draft">> {
+          const otherSteps = steps.filter((s) => s.stepType !== "send_draft");
+          if (nobodyElse && otherSteps.length > 0) return { draft: null, steps: otherSteps };
+          const { title, category, vendorName, referenceId, amountInr } = task;
+          const involvesOthers = theyMustAct || category === "refund_dispute" || steps.some((s) => s.stepType === "send_draft" || s.stepType === "make_call");
+          if (!draft && !involvesOthers) return { draft, steps };
+          if (draft) return { draft, steps: withStepToSend(steps, language) };
+          const message = await writeMessage(
+            { taskTitle: title, category, vendorName, referenceId, amountInr, channel: "email", language, tone: "balanced", simplicityPref, contextSummary: text },
+            problem,
+            onProgress &&
+              (({ body }) => {
+                written[i] = body;
+                report();
+              })
+          );
+          return { draft: { channel: "email", ...message }, steps: withStepToSend(steps, language) };
+        }
+
+        /** What was begun while the rest of the plan was still being written. The same task is never finished twice. */
+        const finishing = new Map<string, ReturnType<typeof finish>>();
+        const finishOnce = (task: PlannedTask, i: number) => {
+          const key = JSON.stringify([i, { ...task, dueDate: null }]);
+          const begun = finishing.get(key) ?? finish(task, i);
+          // Whoever waits for it at the end hears of a failure.
+          begun.catch(() => undefined);
+          finishing.set(key, begun);
+          return begun;
+        };
+
+        const most = onlyThisPaper ? 1 : 3;
+        const plan = await askForJson({
+          system,
+          user: source,
+          shape,
+          problem,
+          onPart:
+            onProgress &&
+            ((part) => {
+              soFar = planSoFar(part, { most, withMessage: !nobodyElse, repair });
+              for (const [i, raw] of closedTasks(part, repair).slice(0, most).entries()) {
+                const [task] = shape.safeParse({ tasks: [raw] }).data?.tasks ?? [];
+                if (task) void finishOnce(task, i);
+              }
+              report();
+            }),
+        });
+
+        const planned = plan.tasks.slice(0, most);
+        const tasks = await Promise.all(planned.map(async (task, i) => ({ ...task, ...(await finishOnce(task, i)) })));
+        const [first] = tasks;
+        if (first && printed && (!first.dueDate || printed < first.dueDate)) first.dueDate = printed;
+        // What people have read so far is what will be saved.
+        onProgress?.({ tasks: tasks.map((t) => ({ title: t.title, category: t.category, steps: t.steps.map((s) => s.title), message: t.draft?.body ?? "" })) });
         return { tasks, links: tasks.length > 1 ? plan.links : [] };
       },
 
-      async generateDraft({ currentMessage, ...input }) {
+      async generateDraft({ currentMessage, onProgress, ...input }) {
         const problem = "KalNahi couldn't rewrite the message this time. Your old one is still here. Try again.";
-        if (!currentMessage) return writeMessage(input, problem);
+        if (!currentMessage) return writeMessage(input, problem, onProgress);
         const { language, channel, tone, simplicityPref } = input;
         // Some Hinglish is so full of English words that it passes for English.
         const wanted = language === "en" ? "English, without any Hindi words" : languageForPrompt(language);
@@ -290,6 +344,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           user: `THE MESSAGE NOW:\n"""${currentMessage}"""\n\nTranslate the subject and every sentence, so that all of it is in ${wanted}.`,
           shape: rewriteOf(currentMessage),
           problem,
+          onPart: onProgress && ((part) => onProgress(messageSoFar(part, withNumbersFrom(currentMessage), currentMessage.includes("[")))),
         });
       },
 
@@ -314,24 +369,11 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           { role: "user", content: latestRepText },
         ];
 
-        const res = await sarvamFetch<ChatCompletionResponse>(
-          "/v2/chat/completions",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              model: "sarvam-105b-conversations",
-              messages,
-              temperature: 0.45,
-              max_tokens: 180,
-            }),
-          },
-          { sessionAffinityId }
-        );
-        return (res.choices?.[0]?.message?.content ?? "").trim() || "Could you please share the written ticket confirmation number?";
+        const { content } = await askChat({ model: "sarvam-105b-conversations", messages, temperature: 0.45, max_tokens: 180 }, { sessionAffinityId });
+        return content.trim() || "Could you please share the written ticket confirmation number?";
       },
 
-      async generateRepTurn({ taskTitle, vendorName, amountInr, language, turnNumber, history, sessionAffinityId }) {
+      async generateRepTurn({ taskTitle, vendorName, amountInr, language, turnNumber, history, sessionAffinityId, onText }) {
         const arcHint =
           turnNumber <= 1
             ? "Politely acknowledge the call and ask them to hold briefly while checking."
@@ -351,54 +393,44 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         if (last?.role === "user") last.content += `\n\n${cue}`;
         else heard.push({ role: "user", content: cue });
 
-        const res = await sarvamFetch<ChatCompletionResponse>(
-          "/v2/chat/completions",
+        const { content } = await askChat(
           {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              model: "sarvam-105b-conversations",
-              messages: [
-                {
-                  role: "system",
-                  content: `Roleplay an Indian customer support rep at ${vendorName ?? "Support"} handling "${taskTitle}" (${amountInr ? `₹${amountInr}` : "refund/booking"}). You speak ${spoken}, whatever language the caller uses. Say 1-2 short, natural sentences. Arc instruction: ${arcHint}`,
-                },
-                ...heard,
-              ],
-              temperature: 0.65,
-              max_tokens: 160,
-            }),
-          },
-          { sessionAffinityId }
-        );
-        return (res.choices?.[0]?.message?.content ?? "").trim() || "One moment sir, checking your request.";
-      },
-
-      async interpretLine({ text, speaker, otherSide, language }) {
-        const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
             model: "sarvam-105b-conversations",
             messages: [
               {
                 role: "system",
-                content: [
-                  `You are the interpreter on a phone call between KalNahi, who speaks for a customer, and ${otherSide ?? "the company"}.`,
-                  `${speaker === "agent" ? "KalNahi" : (otherSide ?? "The company")} says the line below. Say the same line in everyday ${spokenLanguage(language)}.`,
-                  "The speaker, the person spoken to and every request stay the same. Copy numbers, amounts and IDs exactly. Write only the translated line.",
-                ].join(" "),
+                content: `Roleplay an Indian customer support rep at ${vendorName ?? "Support"} handling "${taskTitle}" (${amountInr ? `₹${amountInr}` : "refund/booking"}). You speak ${spoken}, whatever language the caller uses. Say 1-2 short, natural sentences. Arc instruction: ${arcHint}`,
               },
-              { role: "user", content: text },
+              ...heard,
             ],
-            temperature: 0.1,
-            reasoning_effort: "none",
-            max_tokens: 1000,
-          }),
+            temperature: 0.65,
+            max_tokens: 160,
+          },
+          { sessionAffinityId, onText }
+        );
+        return content.trim() || "One moment sir, checking your request.";
+      },
+
+      async interpretLine({ text, speaker, otherSide, language }) {
+        const { content, finishReason } = await askChat({
+          model: "sarvam-105b-conversations",
+          messages: [
+            {
+              role: "system",
+              content: [
+                `You are the interpreter on a phone call between KalNahi, who speaks for a customer, and ${otherSide ?? "the company"}.`,
+                `${speaker === "agent" ? "KalNahi" : (otherSide ?? "The company")} says the line below. Say the same line in everyday ${spokenLanguage(language)}.`,
+                "The speaker, the person spoken to and every request stay the same. Copy numbers, amounts and IDs exactly. Write only the translated line.",
+              ].join(" "),
+            },
+            { role: "user", content: text },
+          ],
+          temperature: 0.1,
+          reasoning_effort: "none",
+          max_tokens: 1000,
         });
-        const choice = res.choices?.[0];
         // Half a line could leave out the part that matters.
-        return choice?.finish_reason === "length" ? "" : (choice?.message?.content ?? "").trim();
+        return finishReason === "length" ? "" : content.trim();
       },
 
       async summarizeCallOutcome({ taskTitle, language, history }) {
@@ -445,20 +477,15 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
 
         for (const modelId of modelCandidates) {
           try {
-            const res = await sarvamFetch<ChatCompletionResponse>("/v2/chat/completions", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                model: modelId,
-                messages: [
-                  { role: "system", content: system },
-                  { role: "user", content: user },
-                ],
-                temperature: 0.2,
-                max_tokens: 600,
-              }),
+            const { content: raw } = await askChat({
+              model: modelId,
+              messages: [
+                { role: "system", content: system },
+                { role: "user", content: user },
+              ],
+              temperature: 0.2,
+              max_tokens: 600,
             });
-            const raw = res.choices?.[0]?.message?.content ?? "";
             const parsed = JSON.parse(extractJsonObject(raw)) as {
               verdict?: "agree" | "partial" | "additional_risk";
               confidenceScore?: number;
@@ -638,7 +665,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     },
 
     documentAi: {
-      async parseAndExtract({ buffer, fileName, mimeType, language }) {
+      async parseAndExtract({ buffer, fileName, mimeType, language, explainIn, onProgress }) {
         const form = new FormData();
         form.append("file", new Blob([new Uint8Array(buffer)], { type: mimeType }), fileName);
         form.append("language", LANGUAGE_TO_BCP47[language]);
@@ -654,15 +681,15 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           throw new AppError("SARVAM_UPSTREAM_ERROR", "Document AI did not return a job ID.", 502, true);
         }
 
-        // Bounded polling (max ~15 seconds for interactive UX)
         let done = false;
-        for (let attempt = 0; attempt < 10 && !done; attempt++) {
-          await new Promise((r) => setTimeout(r, 1500));
+        for (const wait of LOOK_AGAIN_MS) {
+          await new Promise((r) => setTimeout(r, wait));
           const { status = "" } = await sarvamFetch<DocAiJobResponse>(`/doc-ai/v1/job/${jobId}/status`, { method: "GET" });
           if (/fail|error|reject/i.test(status)) {
             throw new AppError("UNREADABLE_DOCUMENT", "KalNahi couldn't open this file. Try a photo of it, or remove it and type what it says.", 422);
           }
           done = /complete|succeed|done/i.test(status);
+          if (done) break;
         }
         if (!done) {
           throw new AppError(
@@ -682,6 +709,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
           );
         }
 
+        const reader = languageForPrompt(explainIn ? await explainIn : language);
         const facts = await askForJson({
           system: [
             "You read Indian bills, notices and medical papers for someone who finds them hard.",
@@ -695,11 +723,12 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
             "whatToCheck: one short sentence. What the person should do about the worst problem. If there is none, what to check.",
             'lostByAgreeing: one short sentence that starts with "If you agree". What the person gives up by accepting what the sender offers, such as the right to a cash refund. null if the paper offers nothing.',
             "dueDate: the last day to pay, reply or claim, if it's printed on the paper. The day of the paper itself, or of a visit or a flight, is not one.",
-            `Write the labels, redFlags, whatItIs, whatToCheck and lostByAgreeing in ${languageForPrompt(language)}, for someone with no legal or medical training.`,
+            `Write the labels, redFlags, whatItIs, whatToCheck and lostByAgreeing in ${reader}, for someone with no legal or medical training.`,
           ].join("\n"),
           user: text.slice(0, 24_000),
           shape: DOCUMENT_FACTS,
           problem: "KalNahi read this file but couldn't make sense of it. Try again, or remove it and type what it says.",
+          onPart: onProgress && ((part) => onProgress(factsSoFar(part))),
         });
 
         return { ...facts, rawTextPreview: text.slice(0, 300) };

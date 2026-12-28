@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { ensureSchema, getDb } from "./index";
+import { ensureSchema, getDb, writeTogether } from "./index";
 import {
   adaptationProfiles,
   documents,
@@ -24,42 +24,34 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
   const db = getDb();
   const ts = nowIso();
 
-  const existingSession = await db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1);
-  if (existingSession.length === 0) {
-    await db.insert(sessions).values({
-      id: sessionId,
-      userId: null,
-      preferredLanguage: "hinglish",
-      isDemo: 1,
-      createdAt: ts,
-      lastActiveAt: ts,
-    });
-  } else {
-    await db.update(sessions).set({ lastActiveAt: ts }).where(eq(sessions.id, sessionId));
-  }
+  const [[existingSession], [existingProfile]] = await db.batch([
+    db.update(sessions).set({ lastActiveAt: ts }).where(eq(sessions.id, sessionId)).returning({ id: sessions.id }),
+    db.select({ id: adaptationProfiles.id }).from(adaptationProfiles).where(eq(adaptationProfiles.sessionId, sessionId)).limit(1),
+  ]);
 
-  const existingProfiles = await db
-    .select()
-    .from(adaptationProfiles)
-    .where(eq(adaptationProfiles.sessionId, sessionId))
-    .limit(1);
+  await writeTogether([
+    ...(existingSession
+      ? []
+      : [db.insert(sessions).values({ id: sessionId, userId: null, preferredLanguage: "hinglish", isDemo: 1, createdAt: ts, lastActiveAt: ts })]),
+    ...(existingProfile
+      ? []
+      : [
+          db.insert(adaptationProfiles).values({
+            id: newId("prof"),
+            sessionId,
+            taskCategory: "global",
+            simplicityPref: DEFAULT_POLICY_WEIGHTS.simplicityPref,
+            voicePref: DEFAULT_POLICY_WEIGHTS.voicePref,
+            safetyStrictness: DEFAULT_POLICY_WEIGHTS.safetyStrictness,
+            assertivenessPref: DEFAULT_POLICY_WEIGHTS.assertivenessPref,
+            preferredLanguage: DEFAULT_POLICY_WEIGHTS.preferredLanguage,
+            sampleCount: 0,
+            updatedAt: ts,
+          }),
+        ]),
+  ]);
 
-  if (existingProfiles.length === 0) {
-    await db.insert(adaptationProfiles).values({
-      id: newId("prof"),
-      sessionId,
-      taskCategory: "global",
-      simplicityPref: DEFAULT_POLICY_WEIGHTS.simplicityPref,
-      voicePref: DEFAULT_POLICY_WEIGHTS.voicePref,
-      safetyStrictness: DEFAULT_POLICY_WEIGHTS.safetyStrictness,
-      assertivenessPref: DEFAULT_POLICY_WEIGHTS.assertivenessPref,
-      preferredLanguage: DEFAULT_POLICY_WEIGHTS.preferredLanguage,
-      sampleCount: 0,
-      updatedAt: ts,
-    });
-  }
-
-  if (!forceSeed && existingSession.length > 0) return;
+  if (!forceSeed && existingSession) return;
 
   const existingTasks = await db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).limit(1);
   if (existingTasks.length > 0) return;
@@ -72,7 +64,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
   const in3Days = new Date(Date.now() + 3 * 86_400_000).toISOString();
   const in1Day = new Date(Date.now() + 1 * 86_400_000).toISOString();
 
-  await db.insert(tasks).values([
+  const addTasks = db.insert(tasks).values([
     {
       id: t1,
       sessionId,
@@ -129,7 +121,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     },
   ]);
 
-  await db.insert(taskLinks).values({
+  const addLinks = db.insert(taskLinks).values({
     id: newId("lnk"),
     sessionId,
     sourceTaskId: t2,
@@ -141,7 +133,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     }),
   });
 
-  await db.insert(taskSteps).values([
+  const addSteps = db.insert(taskSteps).values([
     { id: newId("stp"), taskId: t1, stepOrder: 1, title: "Confirm the order and the delay", descriptionPlain: "Order ORD-99214 was cancelled 10 days ago. The ₹2,450 hasn't come back.", stepType: "review_doc", isCompleted: 1, completedAt: ts },
     { id: newId("stp"), taskId: t1, stepOrder: 2, title: "Send the complaint email", descriptionPlain: "It says the refund is late and asks for a ticket number.", stepType: "send_draft", isCompleted: 1, completedAt: ts },
     { id: newId("stp"), taskId: t1, stepOrder: 3, title: "Call Swiggy support", descriptionPlain: "Practise it with KalNahi first. It stops the moment anyone asks for your OTP.", stepType: "make_call", isCompleted: 0, completedAt: null },
@@ -155,7 +147,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     { id: newId("stp"), taskId: t3, stepOrder: 2, title: "Call the clinic to move it", descriptionPlain: "Practise it with KalNahi first, then ask them to confirm the new time.", stepType: "make_call", isCompleted: 0, completedAt: null },
   ]);
 
-  await db.insert(documents).values({
+  const addDocuments = db.insert(documents).values({
     id: newId("doc"),
     taskId: t2,
     sessionId,
@@ -181,7 +173,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     createdAt: ts,
   });
 
-  await db.insert(drafts).values([
+  const addDrafts = db.insert(drafts).values([
     {
       id: newId("drf"),
       taskId: t1,
@@ -223,7 +215,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     },
   ]);
 
-  await db.insert(memoryCards).values([
+  const addMemory = db.insert(memoryCards).values([
     {
       id: newId("mem"),
       taskId: t1,
@@ -262,7 +254,7 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     },
   ]);
 
-  await db.insert(feedbackEvents).values({
+  const addFeedback = db.insert(feedbackEvents).values({
     id: newId("fb"),
     sessionId,
     taskId: t2,
@@ -273,6 +265,8 @@ export async function ensureSessionAndSeed(sessionId: string, forceSeed = false)
     reason: "Sample: the refund was put off once, so KalNahi starts with clearer steps and a short recap.",
     createdAt: ts,
   });
+
+  await writeTogether([addTasks, addLinks, addSteps, addDocuments, addDrafts, addMemory, addFeedback]);
 }
 
 // Allow direct CLI execution: npm run db:seed

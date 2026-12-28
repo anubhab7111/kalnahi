@@ -1,16 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { FileText, Mic, Paperclip, Square, X } from "lucide-react";
+import type { Workspace } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
 import { LanguageSelect } from "@/components/ui/LanguageSelect";
 import { Notice } from "@/components/ui/Notice";
 import { LANGUAGE_NAMES, type SupportedLanguage } from "@/domain/languages";
 import { formatClock, useRecorder, type VoiceClip } from "@/hooks/useRecorder";
-import { request } from "@/lib/api";
+import { requestEvents } from "@/lib/api";
+import { written } from "@/lib/events";
+import type { IntakeEvent, IntakeResult, IntakeStageName } from "@/lib/intakeEvents";
 import { shrinkPhoto } from "@/lib/photo";
 import { DOCUMENT_TYPES, checkNoteSize, checkUpload } from "@/lib/upload";
-import { IntakeProgress, stagesFor, type IntakeStage } from "./IntakeProgress";
+import { IntakeProgress, stagesFor, type IntakeStage, type StageState } from "./IntakeProgress";
+import { PlanSoFar } from "./PlanSoFar";
 
 const STARTERS = [
   {
@@ -27,27 +32,22 @@ const STARTERS = [
   },
 ];
 
-export interface IntakeResult {
-  /** What a voice note was heard as. */
-  transcribedText: string | null;
-  tasks: Array<{ id: string; title: string }>;
-  links: Array<{ id: string }>;
-}
-
 interface IntakeComposerProps {
   language: SupportedLanguage;
   onLanguageChange: (language: SupportedLanguage) => void;
-  mockMode: boolean;
   /** Why KalNahi can't take a new note right now, or null when it can. */
   paused: string | null;
-  onCreated: (result: IntakeResult) => Promise<void>;
+  onCreated: (result: IntakeResult, workspace: Workspace) => void;
 }
 
-export function IntakeComposer({ language, onLanguageChange, mockMode, paused, onCreated }: IntakeComposerProps) {
+export function IntakeComposer({ language, onLanguageChange, paused, onCreated }: IntakeComposerProps) {
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [clip, setClip] = useState<VoiceClip | null>(null);
   const [stages, setStages] = useState<IntakeStage[] | null>(null);
+  /** What the server says about the note it is working on. */
+  const [states, setStates] = useState<Partial<Record<IntakeStageName, StageState>>>({});
+  const [texts, setTexts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
@@ -79,7 +79,9 @@ export function IntakeComposer({ language, onLanguageChange, mockMode, paused, o
       return;
     }
     setError(null);
-    setStages(stagesFor({ voice: Boolean(clip), document: Boolean(file), mockMode }));
+    setStates({});
+    setTexts({});
+    setStages(stagesFor({ voice: Boolean(clip), document: Boolean(file) }));
     try {
       const page = file && (await shrinkPhoto(file));
       const problem = checkNoteSize(page, clip?.blob ?? null);
@@ -89,11 +91,18 @@ export function IntakeComposer({ language, onLanguageChange, mockMode, paused, o
       form.append("languageHint", language);
       if (page) form.append("file", page);
       if (clip) form.append("audio", clip.blob, clip.fileName);
-      const result = await request<IntakeResult>("/api/intake", { method: "POST", body: form });
-      setText("");
-      setFile(null);
-      setClip(null);
-      await onCreated(result);
+      const { result, workspace } = await requestEvents<IntakeEvent<Workspace>>("/api/intake", { method: "POST", body: form }, (event) => {
+        if (event.type === "write") setTexts((current) => written(current, event));
+        else setStates((current) => ({ ...current, [event.stage]: event.done ? "done" : "working" }));
+      });
+      // The words so far make room first, or the page would scroll to where the tasks were a moment ago.
+      flushSync(() => {
+        setText("");
+        setFile(null);
+        setClip(null);
+        setStages(null);
+      });
+      onCreated(result, workspace);
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't work. Try again.");
     } finally {
@@ -171,9 +180,12 @@ export function IntakeComposer({ language, onLanguageChange, mockMode, paused, o
         )}
 
         {stages ? (
-          <div className="mt-6" role="status">
-            <IntakeProgress stages={stages} />
-          </div>
+          <>
+            <div className="mt-6" role="status">
+              <IntakeProgress stages={stages} states={states} />
+            </div>
+            <PlanSoFar texts={texts} />
+          </>
         ) : (
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button

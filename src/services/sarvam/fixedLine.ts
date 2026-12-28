@@ -41,8 +41,11 @@ export async function fixedLineForBoth(
   mustKeep: ReadonlyArray<string | null> = []
 ): Promise<{ shown: string; spoken: string; translatedText: string | null }> {
   const { language, repLanguage } = languages;
-  const shown = await fixedLine(translate, language, script, mustKeep);
-  const spoken = repLanguage === language ? shown : await fixedLine(translate, repLanguage, script, mustKeep);
+  const [shown, heard] = await Promise.all([
+    fixedLine(translate, language, script, mustKeep),
+    repLanguage === language ? null : fixedLine(translate, repLanguage, script, mustKeep),
+  ]);
+  const spoken = heard ?? shown;
   return { shown, spoken, translatedText: spoken === shown ? null : spoken };
 }
 

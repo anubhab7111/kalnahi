@@ -43,6 +43,8 @@ const score = (max: number, fallback: number) =>
     .catch(fallback)
     .transform((n) => Math.max(0, Math.min(max, n)));
 
+export const CATEGORY = z.enum(["refund_dispute", "notice_decoder", "booking_followup", "health_admin", "general"]).catch("general");
+
 const link = z.object({
   sourceTempKey: text,
   targetTempKey: text,
@@ -61,7 +63,7 @@ const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
 const task = z.object({
   tempKey: z.string().catch(""),
   title: text,
-  category: z.enum(["refund_dispute", "notice_decoder", "booking_followup", "health_admin", "general"]).catch("general"),
+  category: CATEGORY,
   priorityScore: score(100, 50).transform(Math.round),
   stakesScore: score(1, 0.4),
   dueWords: optionalText,

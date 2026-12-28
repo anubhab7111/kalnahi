@@ -274,3 +274,41 @@ Every significant product or technical decision is recorded here with rationale,
 - **What a Real Voice Has Shown:** On 28 December 2026 one person read the lines, once in Hindi and once in English. KalNahi accepted both recordings, with 0.88 or more where 0.65 is enough. Then it was asked for 116 whole notes from these two, through the real service: eight messages, in all twelve languages. 113 came out. Two in Malayalam had a wrong amount twice, and one in Odia was refused although it was right, because of a product name in Latin letters. Both causes are fixed. In 118 of 126 tries Saaras heard what was written, and the small numbers in them were right too. In the other 8 it heard another amount (7) or no AI in the first line (1), and the rules as they are now take none of these. After the last change, one note in each language was right on the first try. The person listened to three of these, in Hindi, English and Tamil, and says that they sound like them.
 - **What Isn't Tested Yet:** Other people's voices. One person says that the notes sound like them, and all other voices in our tests came from a computer. So nobody knows how close a note comes for somebody else, or how often the limits refuse somebody who did read the lines. KalNahi doesn't notice a sound that nobody wrote in the middle of a note, or a garbled name in Latin letters. The recording was checked in Chromium, Firefox and WebKitGTK, which shares Safari's engine, but not on an iPhone yet.
 - **Reversible?** Yes. With `DAILY_LIMIT_VOICE_NOTES=0` no voice is copied, and every message can still go out as text.
+
+## ADR-026: Answers Arrive While They Are Being Written, and Nothing Waits That Doesn't Have To
+- **Status:** Accepted
+- **Decision:** A new note, a line of a call and a rewrite answer with events (`text/event-stream`) as soon as there is something to show. 105B's answers are streamed. The plan, its messages, the facts on a bill, a rewrite and the line of the AI company are on the screen word by word. Whoever doesn't ask for events gets one answer at the end, as before. What doesn't depend on each other runs at the same time.
+- **Why:** Everything ran in a row, with gaps between the steps, and people saw nothing until the last row was saved. The progress bar moved by a clock and not by what was really going on.
+- **Shown Isn't Saved:** The words on the screen come from JSON that isn't finished (`src/lib/partialJson.ts`). They stop at the last whole word, because half an amount is another amount, and before a blank such as "[Your Name]". Numbers are put right as in ADR-016. What is saved goes through the same checks as before (ADR-011), once all of it is there, and then the screen shows exactly that. All rows of a note now go into the database in one batch, so it really is saved whole or not at all. A note is also saved when the browser leaves in the middle.
+- **The Firewall Comes First, Still:** The other side's words are shown while they come, and nothing else happens with them. Prism and the fixed rules get the whole line before 105B is asked for an answer. KalNahi's own answer isn't streamed: nobody sees or hears it before its own check is through, and tests hold on to that.
+- **At the Same Time:** Dictate listens while Document AI reads the pages, and only the explanation waits for the language that was spoken. Prism weighs the stakes as soon as 105B has named the kind of the task, and once for two tasks of the same kind. If 105B forgets a message, the second request starts when that task is written and not when the whole plan is. On a call in two languages, the answer is interpreted while Prism checks it, and the greeting is translated into both at once. KalNahi asks Document AI every 0.3 seconds whether it is done, and no longer every 1.5.
+- **Fewer Trips to the Database:** What a request needs is read side by side, and what it saves is written in one batch. A new server makes one trip for its tables, not 24.
+- **How Much Faster:** Both versions ran on one computer against stand-ins for Sarvam and Turso (`scripts/timing`), with the same waits, 3 rounds each, median. The waits are set by hand from the measurements in this file (105B starts after 0.3 seconds and writes 800 letters a second, Prism takes 0.15, a trip to the database 0.01), so these numbers compare two versions and don't say how long Sarvam takes.
+
+  | Simulated | Before | Now |
+  |---|---|---|
+  | Typed note, first words of the plan | 4.59 s | 0.56 s |
+  | Typed note, everything saved | 4.59 s | 4.33 s |
+  | Bill with a voice note, first words | 9.22 s | 1.25 s |
+  | Bill with a voice note, everything saved | 9.22 s | 6.59 s |
+  | Practice call, first words of the AI company | 1.08 s | 0.24 s |
+  | Practice call, KalNahi's answer | 1.08 s | 1.01 s |
+  | Trips to the database for all of it | 342 | 244 |
+
+  Both versions asked 105B 24 times and Prism 36 times, so it costs the same. On the live site, before this change, one line of a practice call took 1.4 seconds (28 December 2026, the time that the call page shows). `npm run timing https://kalnahi.vercel.app` measures the live site, before and after.
+- **With Real Streams From Sarvam:** Run on 28 December 2026 on a laptop, with a development server, a database on the same laptop and 2 rounds. The plan, the plan for a bill and the line of the AI company all came word by word. The slower times are mostly from the first round, when Next.js still compiles each route. There is no measurement of the old version under the same conditions, so these numbers don't say how much faster it is.
+
+  | | From | To |
+  |---|---|---|
+  | Typed note, first words of the plan | 0.35 s | 1.19 s |
+  | Typed note, everything saved | 1.89 s | 3.89 s |
+  | Bill, first words about it | 2.79 s | 3.83 s |
+  | Bill, first words of the plan | 3.89 s | 5.17 s |
+  | Bill, everything saved | 5.14 s | 6.78 s |
+  | Practice call, first words of the AI company | 0.15 s | 0.69 s |
+  | Practice call, KalNahi's answer to the AI company | 0.80 s | 1.37 s |
+
+- **When Streaming Fails:** If Sarvam refuses to stream or the stream breaks off, KalNahi asks once more for the answer in one piece, as long as less than 10 seconds have passed. That is also how it asks again when an answer can't be used.
+- **Looked At and Left Out:** Speaking KalNahi's answer sentence by sentence: an answer is two short sentences that 105B writes in a fraction of a second, and most of the wait is for Bulbul to begin. Two recordings would count as two voices of the day's share and have a seam between them. Moving the date to the end of the instructions, so that Sarvam can reuse more of its work: the date changes once a day, so the beginning is the same all day anyway. `x-session-affinity` for plans: by Sarvam's documentation, 105B ignores it. `response_format: json_schema`: it hasn't been tried with a real key, and ADR-011 had bad luck with `json_object`.
+- **Trade-Offs:** If 105B's first answer can't be used, people see its words change once the second one is there. The voice doesn't begin sooner than before: Bulbul still needs about a second for the first sound (ADR-021). The new parts of the screen were checked as HTML and in tests, but nobody has looked at them in a browser yet.
+- **Reversible?** Yes. Without `Accept: text/event-stream`, every route answers as before.

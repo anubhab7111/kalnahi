@@ -14,18 +14,21 @@ interface CallTranscriptProps {
   otherSide: string;
   /** Someone is about to speak; keeps a place for the next line. */
   waitingFor: "agent" | "rep" | null;
+  /** The other side's words while they are still being said, in their language. */
+  hearing: string;
+  repLanguage: SupportedLanguage;
   heldTurnId: string | null;
   onReplay: (turn: CallTurn) => void;
 }
 
-export function CallTranscript({ turns, language, otherSide, waitingFor, heldTurnId, onReplay }: CallTranscriptProps) {
+export function CallTranscript({ turns, language, otherSide, waitingFor, hearing, repLanguage, heldTurnId, onReplay }: CallTranscriptProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   // Scroll the transcript itself, never the page.
   useEffect(() => {
     const box = scrollRef.current;
     box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
-  }, [turns, waitingFor]);
+  }, [turns, waitingFor, hearing]);
 
   // The controls below grow when a decision is needed; keep the line that caused it in view.
   useEffect(() => {
@@ -107,7 +110,13 @@ export function CallTranscript({ turns, language, otherSide, waitingFor, heldTur
         {waitingFor && (
           <li className="border-l-8 border-rule pl-4 sm:pl-5">
             <span className="font-bold text-ink-3">{waitingFor === "agent" ? "KalNahi" : otherSide}</span>
-            <span className="blink mt-2 block h-1.5 w-24 bg-rule" />
+            {hearing && waitingFor === "rep" ? (
+              <span lang={langTag(repLanguage)} aria-hidden="true" className="mt-0.5 block text-lg text-ink-2">
+                {hearing}
+              </span>
+            ) : (
+              <span className="blink mt-2 block h-1.5 w-24 bg-rule" />
+            )}
           </li>
         )}
       </ol>

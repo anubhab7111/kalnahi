@@ -15,6 +15,8 @@ interface DraftEditorProps {
   draft: Draft;
   taskTitle: string;
   busy: boolean;
+  /** The words of the new version while it is still being written. */
+  rewriting?: string;
   /** Where it goes, if KalNahi knows. */
   contact: CompanyContact | null;
   /** A made-up task. Its message must not reach a real desk. */
@@ -31,7 +33,7 @@ interface DraftEditorProps {
 }
 
 /** Mount with `key={draft.id}` so a new draft starts from its own text. */
-export function DraftEditor({ draft, taskTitle, busy, contact, sample, voiceNote, onSave, onRewrite, onRate, onSent, children }: DraftEditorProps) {
+export function DraftEditor({ draft, taskTitle, busy, rewriting, contact, sample, voiceNote, onSave, onRewrite, onRate, onSent, children }: DraftEditorProps) {
   const [body, setBody] = useState(draft.body);
   const [copied, setCopied] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -116,9 +118,9 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, voiceNote
 
       <textarea
         aria-label="Message"
-        value={body}
+        value={rewriting || body}
         onChange={(e) => setBody(e.target.value)}
-        lang={langTag(draft.language)}
+        lang={rewriting ? undefined : langTag(draft.language)}
         rows={Math.min(14, Math.max(5, body.split("\n").length + Math.ceil(body.length / 90)))}
         disabled={busy}
         className="block w-full resize-y rounded-md bg-wash px-4 py-3 disabled:opacity-60"

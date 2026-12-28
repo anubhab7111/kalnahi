@@ -28,33 +28,24 @@ export class AppError extends Error {
   }
 }
 
-export function errorResponse(err: unknown) {
+export interface Problem {
+  code: ErrorCode;
+  message: string;
+  retryable: boolean;
+}
+
+/** What people may know about something that went wrong. */
+export function problemOf(err: unknown): { status: number; error: Problem } {
   if (err instanceof AppError) {
-    return NextResponse.json(
-      { error: { code: err.code, message: err.message, retryable: err.retryable } },
-      { status: err.status }
-    );
+    return { status: err.status, error: { code: err.code, message: err.message, retryable: err.retryable } };
   }
   if (err instanceof ZodError) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "INVALID_INPUT" satisfies ErrorCode,
-          message: err.issues[0]?.message ?? "Invalid request payload.",
-          retryable: false,
-        },
-      },
-      { status: 400 }
-    );
+    return { status: 400, error: { code: "INVALID_INPUT", message: err.issues[0]?.message ?? "Invalid request payload.", retryable: false } };
   }
-  return NextResponse.json(
-    {
-      error: {
-        code: "INTERNAL_ERROR" satisfies ErrorCode,
-        message: "Something went wrong on the server. Please retry.",
-        retryable: true,
-      },
-    },
-    { status: 500 }
-  );
+  return { status: 500, error: { code: "INTERNAL_ERROR", message: "Something went wrong on the server. Please retry.", retryable: true } };
+}
+
+export function errorResponse(err: unknown) {
+  const { status, error } = problemOf(err);
+  return NextResponse.json({ error }, { status });
 }

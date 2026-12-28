@@ -52,6 +52,20 @@ export interface TaskDecompositionResult {
   }>;
 }
 
+/** A plan while it is still being written. It is for the eyes only: nothing in it has been checked yet. */
+export interface PlanSoFar {
+  tasks: Array<{
+    title: string;
+    /** Null until it is settled. */
+    category: TaskCategory | null;
+    steps: string[];
+    message: string;
+  }>;
+}
+
+/** Hears a message while it is being written. */
+export type DraftProgress = (message: { subject: string; body: string }) => void;
+
 export interface DraftGenerationInput {
   taskTitle: string;
   category: TaskCategory;
@@ -96,6 +110,8 @@ export interface RepSimulatorInput {
   turnNumber: number;
   history: Array<{ speaker: "agent" | "rep" | "system"; text: string }>;
   sessionAffinityId: string;
+  /** Hears the line while it is being said. */
+  onText?: (soFar: string) => void;
 }
 
 export interface SpeechTranscribeResult {
@@ -155,8 +171,9 @@ export interface SarvamAdapterSuite {
       language: SupportedLanguage;
       documentContext?: ParsedDocumentResult | null;
       simplicityPref: number;
+      onProgress?: (plan: PlanSoFar) => void;
     }): Promise<TaskDecompositionResult>;
-    generateDraft(input: DraftGenerationInput): Promise<DraftGenerationResult>;
+    generateDraft(input: DraftGenerationInput & { onProgress?: DraftProgress }): Promise<DraftGenerationResult>;
     generateCallReply(input: CallReplyInput): Promise<string>;
     generateRepTurn(input: RepSimulatorInput): Promise<string>;
     /** Says one line of a call again, in the language of the side that listens. */
@@ -209,6 +226,10 @@ export interface SarvamAdapterSuite {
       fileName: string;
       mimeType: string;
       language: SupportedLanguage;
+      /** The language to explain it in, if that is still being found out. The pages are read meanwhile. */
+      explainIn?: Promise<SupportedLanguage>;
+      /** The facts found so far, such as "Total to pay" and "₹18,450". */
+      onProgress?: (facts: Array<[label: string, value: string]>) => void;
     }): Promise<ParsedDocumentResult>;
   };
   speech: {

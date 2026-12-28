@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { getDb, ensureSchema } from "@/db";
+import { getDb, ensureSchema, writeTogether } from "@/db";
 import {
   adaptationProfiles,
   callSessions,
@@ -43,22 +43,19 @@ function rowToWeights(row?: typeof adaptationProfiles.$inferSelect): PolicyWeigh
 
 export async function getPolicyWeights(sessionId: string, category: TaskCategory | "global" = "global"): Promise<PolicyWeights> {
   await ensureSchema();
-  const db = getDb();
-  const specific = await db
-    .select()
-    .from(adaptationProfiles)
-    .where(and(eq(adaptationProfiles.sessionId, sessionId), eq(adaptationProfiles.taskCategory, category)))
-    .limit(1);
+  return weightsFrom(await profilesOf(sessionId), category);
+}
 
-  if (specific[0]) return rowToWeights(specific[0]);
+type Profile = typeof adaptationProfiles.$inferSelect;
 
-  const global = await db
-    .select()
-    .from(adaptationProfiles)
-    .where(and(eq(adaptationProfiles.sessionId, sessionId), eq(adaptationProfiles.taskCategory, "global")))
-    .limit(1);
+/** What KalNahi has learned about one person: once in general, and once for each kind of task. */
+export async function profilesOf(sessionId: string): Promise<Profile[]> {
+  return getDb().select().from(adaptationProfiles).where(eq(adaptationProfiles.sessionId, sessionId));
+}
 
-  return rowToWeights(global[0]);
+/** For a kind of task that nothing is known about yet, what is known in general counts. */
+export function weightsFrom(profiles: Profile[], category: TaskCategory | "global"): PolicyWeights {
+  return rowToWeights(profiles.find((p) => p.taskCategory === category) ?? profiles.find((p) => p.taskCategory === "global"));
 }
 
 export async function recordFeedbackAndAdapt(params: {
@@ -74,68 +71,36 @@ export async function recordFeedbackAndAdapt(params: {
   const ts = nowIso();
   const targetCat = params.category ?? "global";
 
-  const current = await getPolicyWeights(params.sessionId, targetCat);
+  const profiles = await profilesOf(params.sessionId);
+  const current = weightsFrom(profiles, targetCat);
   const { nextWeights, reason, signalValue } = applyFeedbackSignal(current, params.signalType, {
     language: params.language,
     editedShorter: params.editedShorter,
   });
 
-  // Update both the specific category profile and global profile (keep global coherent for new tasks)
-  for (const cat of new Set<string>(["global", targetCat])) {
-    const existing = await db
-      .select()
-      .from(adaptationProfiles)
-      .where(and(eq(adaptationProfiles.sessionId, params.sessionId), eq(adaptationProfiles.taskCategory, cat)))
-      .limit(1);
-
-    if (existing[0]) {
-      await db
-        .update(adaptationProfiles)
-        .set({
-          simplicityPref: nextWeights.simplicityPref,
-          voicePref: nextWeights.voicePref,
-          safetyStrictness: nextWeights.safetyStrictness,
-          assertivenessPref: nextWeights.assertivenessPref,
-          preferredLanguage: nextWeights.preferredLanguage,
-          sampleCount: nextWeights.sampleCount,
-          updatedAt: ts,
-        })
-        .where(eq(adaptationProfiles.id, existing[0].id));
-    } else {
-      await db.insert(adaptationProfiles).values({
-        id: newId("prof"),
-        sessionId: params.sessionId,
-        taskCategory: cat,
-        simplicityPref: nextWeights.simplicityPref,
-        voicePref: nextWeights.voicePref,
-        safetyStrictness: nextWeights.safetyStrictness,
-        assertivenessPref: nextWeights.assertivenessPref,
-        preferredLanguage: nextWeights.preferredLanguage,
-        sampleCount: nextWeights.sampleCount,
-        updatedAt: ts,
-      });
-    }
-  }
-
-  if (params.language) {
-    await db
-      .update(sessions)
-      .set({ preferredLanguage: params.language, lastActiveAt: ts })
-      .where(eq(sessions.id, params.sessionId));
-  }
-
   const fbId = newId("fb");
-  await db.insert(feedbackEvents).values({
-    id: fbId,
-    sessionId: params.sessionId,
-    taskId: params.taskId ?? null,
-    signalType: params.signalType,
-    signalValue,
-    beforeSnapshotJson: JSON.stringify(current),
-    afterSnapshotJson: JSON.stringify(nextWeights),
-    reason,
-    createdAt: ts,
-  });
+  const learned = { ...nextWeights, updatedAt: ts };
+  await writeTogether([
+    // Update both the specific category profile and global profile (keep global coherent for new tasks)
+    ...[...new Set<string>(["global", targetCat])].map((taskCategory) => {
+      const existing = profiles.find((p) => p.taskCategory === taskCategory);
+      return existing
+        ? db.update(adaptationProfiles).set(learned).where(eq(adaptationProfiles.id, existing.id))
+        : db.insert(adaptationProfiles).values({ id: newId("prof"), sessionId: params.sessionId, taskCategory, ...learned });
+    }),
+    ...(params.language ? [db.update(sessions).set({ preferredLanguage: params.language, lastActiveAt: ts }).where(eq(sessions.id, params.sessionId))] : []),
+    db.insert(feedbackEvents).values({
+      id: fbId,
+      sessionId: params.sessionId,
+      taskId: params.taskId ?? null,
+      signalType: params.signalType,
+      signalValue,
+      beforeSnapshotJson: JSON.stringify(current),
+      afterSnapshotJson: JSON.stringify(nextWeights),
+      reason,
+      createdAt: ts,
+    }),
+  ]);
 
   return {
     feedbackId: fbId,
