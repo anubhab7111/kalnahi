@@ -5,6 +5,8 @@
 > **Error Envelope:** Every non-2xx response returns `{ "error": { "code": string, "message": string, "retryable": boolean } }`
 > **Validation:** Every request body & query param validated strictly with `zod`.
 
+> **Answers While They Are Made:** `POST /api/intake`, `POST /api/calls/[id]/turn` and `POST /api/tasks/[id]/drafts` answer with server-sent events if the request has `Accept: text/event-stream` (ADR-026). Each is one `data:` line of JSON with a `type`. `write` (`{ key, from, text }`) replaces the text `key` from the letter `from` on. `stage` says what is being done. `done` comes last and holds what the ordinary answer would. `problem` (`{ status, error }`) takes its place if something goes wrong on the way. What goes wrong before the first event is an ordinary error.
+
 ---
 
 ## 1. Session & Workspace
@@ -60,7 +62,9 @@ Accepts `multipart/form-data` OR `application/json`:
 5. `Mayura` (`TranslateAdapter`) produces plain-language summary in adapted language
 6. Updates `memory_cards` + logs implicit `language_switched` / `voice_intake` adaptation signal
 
-Every Sarvam step finishes before the first row is written, so a note is saved whole or not at all. If 105B's answer can't be used twice in a row, the response is `502` with a message for the person. A file without readable text gives `422`.
+As events: `stage` (`listen`, `read`, `plan` or `weigh`, each with `done: false` and then `true`; some overlap), `write` with the keys `heard`, `fact.<label>`, `paper`, `<n>.title`, `<n>.step.<m>` and `<n>.message`, and `done` with `{ result, workspace }`, where `workspace` is what `GET /api/workspace` would answer.
+
+Every Sarvam step finishes before the first row is written, and all rows go in one batch, so a note is saved whole or not at all. If 105B's answer can't be used twice in a row, the response is `502` with a message for the person. A file without readable text gives `422`.
 - **Response `201`:** `{ tasks, links, document?, adaptationUpdate? }`
 
 ---
@@ -134,6 +138,7 @@ Starts a new `call_sessions` record for a task (`mode: "ai_rep_sim" | "human_mic
 ### `POST /api/calls/[id]/turn`
 Accepts `multipart/form-data` (audio blob) OR `application/json` (`{ repText?, autoSimulateRep?: boolean }`).
 - **If `autoSimulateRep: true`:** AI Support Rep Simulator (`Sarvam 105B`) generates the next realistic Indian rep line (includes polite opening → hold/retention stall → subtle OTP/card verification trap!).
+- **As events:** `write` with the key `rep` while the line comes, `stage` `checking` once all of it is there, and after a safe line `verdict` (`{ repTurn, firewall }`) and `stage` `thinking`. `done` holds KalNahi's reply, which is never sent before its own check is through.
 - **Every rep utterance runs through `DecisionAdapter.evaluateTurn()` (`Sarvam Prism`)** returning calibrated probabilities `[0..1]`:
   - `sensitive_data_request`
   - `financial_commitment`
