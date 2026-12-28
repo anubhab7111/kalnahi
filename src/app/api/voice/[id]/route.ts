@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb, ensureSchema } from "@/db";
 import { spokenLines } from "@/db/schema";
 import type { SupportedLanguage } from "@/domain/languages";
+import { siteState } from "@/lib/dailyLimit";
 import { AppError, errorResponse } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireSession } from "@/lib/requestSession";
@@ -15,14 +16,17 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     const sessionId = await requireSession();
     enforceRateLimit(sessionId, "voice");
     await ensureSchema();
-    const [line] = await getDb()
-      .select()
-      .from(spokenLines)
-      .where(and(eq(spokenLines.id, id), eq(spokenLines.sessionId, sessionId)))
-      .limit(1);
+    const [[line], state] = await Promise.all([
+      getDb()
+        .select()
+        .from(spokenLines)
+        .where(and(eq(spokenLines.id, id), eq(spokenLines.sessionId, sessionId)))
+        .limit(1),
+      siteState(),
+    ]);
     if (!line) throw new AppError("NOT_FOUND", "This line isn't here any more.", 404);
 
-    const { speech } = await sarvamFor("voices", { take: voicesIn(line.text) });
+    const { speech } = await sarvamFor("voices", { take: voicesIn(line.text), state });
     const sound = await speech.stream({ text: line.text, language: line.language as SupportedLanguage, pace: line.pace, signal: req.signal });
     // Nothing to play: the browser reads the line with its own voice.
     if (!sound) return new Response(null, { status: 204 });

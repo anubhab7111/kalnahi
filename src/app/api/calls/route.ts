@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, ensureSchema } from "@/db";
+import { ensureSchema, getDb, writeTogether } from "@/db";
 import { callSessions, callTurns, tasks } from "@/db/schema";
 import { buildGreeting } from "@/domain/callScripts";
 import { LanguageCodeSchema } from "@/domain/languages";
-import { getPolicyWeights } from "@/db/repositories";
+import { profilesOf, weightsFrom } from "@/db/repositories";
 import { computeUiPolicy, type TaskCategory } from "@/domain/policyEngine";
 import { sarvamFor } from "@/services/sarvam";
 import { fixedLineForBoth } from "@/services/sarvam/fixedLine";
+import { siteState } from "@/lib/dailyLimit";
 import { AppError, errorResponse } from "@/lib/errors";
 import { requireSession } from "@/lib/requestSession";
 import { newId, nowIso } from "@/lib/utils";
-import { voiceFor } from "@/lib/voice";
+import { lineToSpeak } from "@/lib/voice";
 
 const Schema = z.object({
   taskId: z.string().min(1),
@@ -29,33 +30,23 @@ export async function POST(req: Request) {
     await ensureSchema();
     const db = getDb();
 
-    const rows = await db
-      .select()
-      .from(tasks)
-      .where(and(eq(tasks.id, body.taskId), eq(tasks.sessionId, sessionId)))
-      .limit(1);
-    const task = rows[0];
+    const [[task], profiles, state] = await Promise.all([
+      db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, body.taskId), eq(tasks.sessionId, sessionId)))
+        .limit(1),
+      profilesOf(sessionId),
+      siteState(),
+    ]);
     if (!task) throw new AppError("NOT_FOUND", "Task not found.", 404);
 
-    const weights = await getPolicyWeights(sessionId, task.category as TaskCategory);
-    const policy = computeUiPolicy(weights, task.stakesScore);
+    const policy = computeUiPolicy(weightsFrom(profiles, task.category as TaskCategory), task.stakesScore);
     const language = body.language ?? policy.preferredLanguage;
     const callId = newId("call");
     const ts = nowIso();
 
-    await db.insert(callSessions).values({
-      id: callId,
-      taskId: task.id,
-      sessionId,
-      mode: body.mode,
-      language,
-      status: "active",
-      outcomeSummary: null,
-      startedAt: ts,
-      endedAt: null,
-    });
-
-    const sarvam = await sarvamFor("calls");
+    const sarvam = await sarvamFor("calls", { state });
     const repLanguage = body.repLanguage ?? language;
     const greeting = await fixedLineForBoth(
       sarvam.translate,
@@ -84,10 +75,23 @@ export async function POST(req: Request) {
       }),
       createdAt: ts,
     };
-    await db.insert(callTurns).values(openingTurn);
-    await db.update(tasks).set({ status: "in_progress", updatedAt: ts }).where(eq(tasks.id, task.id));
-
-    const voice = await voiceFor(sessionId, { text: greeting.spoken, language: repLanguage, pace: policy.voicePace }, sarvam);
+    const { line: voice, saves } = lineToSpeak(sessionId, { text: greeting.spoken, language: repLanguage, pace: policy.voicePace }, sarvam);
+    await writeTogether([
+      db.insert(callSessions).values({
+        id: callId,
+        taskId: task.id,
+        sessionId,
+        mode: body.mode,
+        language,
+        status: "active",
+        outcomeSummary: null,
+        startedAt: ts,
+        endedAt: null,
+      }),
+      db.insert(callTurns).values(openingTurn),
+      db.update(tasks).set({ status: "in_progress", updatedAt: ts }).where(eq(tasks.id, task.id)),
+      ...saves,
+    ]);
 
     return NextResponse.json(
       {

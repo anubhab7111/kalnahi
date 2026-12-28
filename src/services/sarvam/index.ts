@@ -27,12 +27,15 @@ export function getSarvamAdapters(): SarvamAdapterSuite {
  * honest answer instead: a script can't read somebody's bill, and a template that looks like a plan is worse than none (ADR-011).
  *
  * `take` is how much of the share this uses. Nothing, for what ends something that was already counted: refusing and
- * hanging up must always be possible.
+ * hanging up must always be possible. `state` is for whoever has already looked it up, next to something else.
  */
-export async function sarvamFor(kind: PaidKind, { take = 1 }: { take?: number } = {}): Promise<SarvamAdapterSuite> {
+export async function sarvamFor(
+  kind: PaidKind,
+  { take = 1, state }: { take?: number; state?: Awaited<ReturnType<typeof siteState>> } = {}
+): Promise<SarvamAdapterSuite> {
   const sarvam = getSarvamAdapters();
   if (sarvam.isMock) return sarvam;
-  const { scripted: creditsGone } = await siteState();
+  const { scripted: creditsGone } = state ?? (await siteState());
   // What the script plays is free. If it counted, the calls would stay scripted until midnight after a top-up.
   const granted = creditsGone || take === 0 || (await takeFromToday(kind, take));
 

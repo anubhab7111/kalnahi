@@ -1,4 +1,5 @@
 import { createClient, type Client } from "@libsql/client";
+import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import fs from "fs";
 import path from "path";
@@ -33,6 +34,12 @@ export function getDb(): LibSQLDatabase<typeof schema> {
   if (dbInstance) return dbInstance;
   dbInstance = drizzle(getDbClient(), { schema });
   return dbInstance;
+}
+
+/** Everything or nothing, in one trip to the database. */
+export async function writeTogether(statements: BatchItem<"sqlite">[]): Promise<void> {
+  const [first, ...rest] = statements;
+  if (first) await getDb().batch([first, ...rest]);
 }
 
 const BOOTSTRAP_STATEMENTS = [
@@ -213,15 +220,13 @@ const BOOTSTRAP_STATEMENTS = [
 
 export async function ensureSchema(): Promise<void> {
   if (!schemaReadyPromise) {
-    schemaReadyPromise = (async () => {
-      const client = getDbClient();
-      for (const stmt of BOOTSTRAP_STATEMENTS) {
-        await client.execute(stmt);
-      }
-    })().catch((err) => {
-      schemaReadyPromise = null;
-      throw err;
-    });
+    // In one trip. A new server used to make one for each table, before it could answer anybody.
+    schemaReadyPromise = getDbClient()
+      .executeMultiple(BOOTSTRAP_STATEMENTS.join("\n"))
+      .catch((err) => {
+        schemaReadyPromise = null;
+        throw err;
+      });
   }
   return schemaReadyPromise;
 }
