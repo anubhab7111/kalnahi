@@ -107,6 +107,13 @@ describe("The numbers in a note that somebody may not be able to read", () => {
     expect(numbersAreFrom("₹4,500", "Give me my 45k back")).toBe(false);
     expect(numbersAreFrom("₹15,000", "It is ₹1.5 lakh")).toBe(false);
   });
+
+  it("may be digits when the message has English words", () => {
+    const words = "Please return five thousand two hundred and fifty rupees within seven days.";
+    expect(numbersAreFrom("7 दिन में 5,250 रुपये लौटा दीजिए।", words)).toBe(true);
+    expect(numbersAreFrom("2 दिन में 5,250 रुपये लौटा दीजिए।", words)).toBe(false);
+    expect(numbersAreFrom("7 दिन में 5,000 रुपये लौटा दीजिए।", words)).toBe(false);
+  });
 });
 
 describe("What is never said in a copied voice, whatever the models think", () => {
@@ -322,6 +329,16 @@ describe("Listening to the note before anybody else does", () => {
     expect(namesEveryAmount(heard, note)).toBe(false);
   });
 
+  // So Saaras wrote it down on 28 December 2026. The second time the voice had left out the fifty.
+  it("reads an amount in English words", () => {
+    const note = "Hello, I paid 12,999 rupees for the fridge and 1,250 rupees for the delivery, but it never came. Please refund both amounts by 5 January.";
+    const heard = (amount: string) => `${heardFirst("en")} Hello, I paid twelve thousand nine hundred ninety nine rupees for the fridge and ${amount} rupees for the delivery. But it never came. Please refund both amounts by fifth January.`;
+    expect(saysTheNote(heard("one thousand two hundred and fifty"), note, "en")).toBe(true);
+    expect(namesEveryAmount(heard("one thousand two hundred and fifty"), note)).toBe(true);
+    expect(saysTheNote(heard("one thousand two hundred"), note, "en")).toBe(false);
+    expect(saysTheNote(heard("one two hundred and fifty"), note, "en")).toBe(false);
+  });
+
   // Whoever gets it has to know, so this line isn't one word among many.
   it.each(SUPPORTED_LANGUAGE_CODES)("notices in %s when it doesn't begin by saying that it's made by AI", (language) => {
     for (const [l, note] of MAY_BE_SAID) {
@@ -348,7 +365,8 @@ describe("Listening to the note before anybody else does", () => {
   it.each<[SupportedLanguage, string]>([
     ["ta", "இது என் குரல் கல்நஹி ஆப்ப மூலம் உருவாக்கியது."],
     ["bn", "এটা আমার গলা কাল নেহি অ্যাপে দিয়ে বানিয়েছি।"],
-  ])("doesn't take the two lines that came out like that, in %s", (language, line) => {
+    ["kn", "ಇದು ನನ್ನ ಧ್ವನಿ, ಎ ಮೂಲಕ ಮಾಡಿದ್ದು ಕಲ್ ನಹಿ ಎಂಬ ಆ್ಯಪ್‌ನಲ್ಲಿ."],
+  ])("doesn't take the lines that came out like that, in %s", (language, line) => {
     expect(saysTheNote(`${line} ${aNote(language)}`, aNote(language), language)).toBe(false);
   });
 

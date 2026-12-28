@@ -1,4 +1,4 @@
-import { RUPEES, amountsIn } from "./amountsAloud";
+import { RUPEES, amountsIn, valuesIn } from "./amountsAloud";
 import { NUMBER, plainDigits } from "./copiedNumbers";
 import type { SupportedLanguage } from "./languages";
 import { findSecret } from "./redactor";
@@ -56,7 +56,7 @@ const FIRST_LINE: Record<SupportedLanguage, readonly [madeByAi: string, where: s
   ta: ["இது என் குரல், ஏஐ மூலம் உருவாக்கப்பட்டது,", "கல் நஹி என்ற ஆப்பில்."],
   te: ["ఇది నా గొంతు, ఏఐతో తయారు చేసింది,", "కల్ నహీ అనే యాప్‌లో."],
   gu: ["આ મારો અવાજ છે, જે એઆઈથી બનાવ્યો છે,", "કલ નહીં નામની એપમાં."],
-  kn: ["ಇದು ನನ್ನ ಧ್ವನಿ, ಎಐ ಮೂಲಕ ಮಾಡಿದ್ದು,", "ಕಲ್ ನಹೀ ಎಂಬ ಆ್ಯಪ್‌ನಲ್ಲಿ."],
+  kn: ["ಇದು ನನ್ನ ಧ್ವನಿ, ಎಐ ಬಳಸಿ ಮಾಡಿದ್ದು,", "ಕಲ್ ನಹೀ ಎಂಬ ಆ್ಯಪ್‌ನಲ್ಲಿ."],
   ml: ["ഇത് എന്റെ ശബ്ദമാണ്, എഐ ഉപയോഗിച്ച് ഉണ്ടാക്കിയത്,", "കൽ നഹി എന്ന ആപ്പിൽ."],
   pa: ["ਇਹ ਮੇਰੀ ਆਵਾਜ਼ ਹੈ, ਜੋ ਏਆਈ ਨਾਲ ਬਣਾਈ ਹੈ,", "ਕਲ ਨਹੀਂ ਨਾਂ ਦੀ ਐਪ ਵਿੱਚ।"],
   od: ["ଏହା ମୋ ସ୍ୱର, ଏଆଇ ସାହାଯ୍ୟରେ ତିଆରି ହୋଇଛି,", "କଲ୍ ନହିଁ ନାମକ ଆପରେ।"],
@@ -157,10 +157,10 @@ const numbersIn = (text: string) =>
 
 /**
  * Whether every number in the note comes from the message. The person may not be able to read the note, and 105B once made
- * "10:30" out of "10-11:30 AM". People also say 45 thousand and 1.5 lakh.
+ * "10:30" out of "10-11:30 AM". People also say 45 thousand and 1.5 lakh, or write seven days.
  */
 export function numbersAreFrom(note: string, message: string): boolean {
-  const real = new Set([...numbersIn(message), ...amountsIn(message).map(String)]);
+  const real = new Set([...numbersIn(message), ...valuesIn(message).map(String)]);
   return numbersIn(note).every((n) => real.has(n) || [1e3, 1e5, 1e7].some((many) => real.has(String(Math.round(Number(n.replace(":", ".")) * many)))));
 }
 
@@ -239,7 +239,9 @@ export function saysTheNote(heard: string, note: string, language: SupportedLang
   const [madeByAi] = FIRST_LINE[language];
   const first = beginning(madeByAi, heard);
   const amounts = new Set(amountsIn(note));
-  return AI.test(first) && isThere(madeByAi, first, ENOUGH_SAID) && isThere(note, heard, ENOUGH_SAID) && amountsIn(heard, true).every((amount) => amounts.has(amount));
+  // Saaras writes "Pack B" in the letters of the language, so nobody can compare it.
+  const words = /^[a-z]/i.test(madeByAi) ? note : note.replace(/\p{Script=Latin}+/gu, " ");
+  return AI.test(first) && isThere(madeByAi, first, ENOUGH_SAID) && isThere(words, heard, ENOUGH_SAID) && amountsIn(heard, true).every((amount) => amounts.has(amount));
 }
 
 /** Whether every amount was heard. In all tests Saaras wrote them as digits, 21 amounts in ten languages. */

@@ -9,7 +9,7 @@ import { SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from "@/domain/langu
 describe("Amounts, the way the voice gets them", () => {
   it.each<[SupportedLanguage, string, string]>([
     ["hi", "इनवॉइस 18,450 रुपये में पैक बी 2,200 रुपये दो बार है।", "इनवॉइस 18 हज़ार 450 रुपये में पैक बी 2 हज़ार 200 रुपये दो बार है।"],
-    ["en", "Please return ₹18,450 and ₹1,50,00,000.", "Please return 18 thousand 450 rupees and 1 crore 50 lakh rupees."],
+    ["en", "Please return ₹18,450 and ₹1,50,00,000.", "Please return 18 thousand 4 hundred 50 rupees and 1 crore 50 lakh rupees."],
     ["hinglish", "Mera ₹45,000 ka deposit", "Mera 45 hazaar rupaye ka deposit"],
     ["mr", "₹45,000 परत द्या.", "45 हजार रुपये परत द्या."],
     ["bn", "₹8,700 আর ₹1,05,000 ফেরত দিন।", "8 হাজার 700 টাকা আর 1 লাখ 5 হাজার টাকা ফেরত দিন।"],
@@ -25,12 +25,19 @@ describe("Amounts, the way the voice gets them", () => {
     ["te", "₹1,250 మరియు ₹2,50,000 ఇవ్వండి.", "వెయ్యి 250 రూపాయలు మరియు 2 లక్షల 50 వేల రూపాయలు ఇవ్వండి."],
     ["te", "₹1,00,000", "1 లక్ష రూపాయలు"],
     ["kn", "18,450 ರೂಪಾಯಿಯಲ್ಲಿ ₹45,000", "18 ಸಾವಿರದ 450 ರೂಪಾಯಿಯಲ್ಲಿ 45 ಸಾವಿರ ರೂಪಾಯಿ"],
-    ["ml", "₹12,500, ₹999 എന്നിവ തരൂ.", "12 ആയിരത്തി 500 രൂപ, 999 രൂപ എന്നിവ തരൂ."],
+    ["ml", "₹12,500, ₹300 എന്നിവ തരൂ.", "12 ആയിരത്തി അഞ്ഞൂറ് രൂപ, മുന്നൂറ് രൂപ എന്നിവ തരൂ."],
   ])("bend the way the language does, in %s", (language, written, aloud) => expect(amountsAloud(written, language)).toBe(aloud));
+
+  // From "250" the copied voice said something that Saaras took for 209, 259 or 299, six times out of nine. In English it
+  // left out the fifty once, and "1,250 rupees" was "one two hundred and fifty" four times out of four.
+  it.each<[SupportedLanguage, string, string]>([
+    ["ml", "ഫ്രിഡ്ജിന് 12,999 രൂപയും ഡെലിവറിക്ക് 1,250 രൂപയും", "ഫ്രിഡ്ജിന് 12 ആയിരത്തി തൊള്ളായിരത്തി 99 രൂപയും ഡെലിവറിക്ക് ആയിരത്തി ഇരുനൂറ്റി 50 രൂപയും"],
+    ["en", "₹1,250 and ₹105", "1 thousand 2 hundred 50 rupees and 1 hundred 5 rupees"],
+  ])("have the hundreds as a word too, in %s", (language, written, aloud) => expect(amountsAloud(written, language)).toBe(aloud));
 
   it("name the rupees once, wherever they were written", () => {
     for (const written of ["₹18,450", "₹ 18,450", "₹18450", "₹18,450.00", "Rs. 18,450", "Rs.18,450", "Rs 18,450/-", "18,450/-", "18,450 rupees", "18450 rupees", "₹18,450 rupees", "INR 18,450", "₹१८,४५०", "₹18,450/-"])
-      expect(amountsAloud(`Please return ${written} now.`, "en"), written).toBe("Please return 18 thousand 450 rupees now.");
+      expect(amountsAloud(`Please return ${written} now.`, "en"), written).toBe("Please return 18 thousand 4 hundred 50 rupees now.");
     expect(amountsAloud("₹2,000-₹3,000", "hi")).toBe("2 हज़ार रुपये-3 हज़ार रुपये");
     expect(amountsAloud("₹2,000-3,000", "hi")).toBe("2 हज़ार रुपये-3 हज़ार");
   });
@@ -41,7 +48,7 @@ describe("Amounts, the way the voice gets them", () => {
     ["mr", "₹१.५ लाखांचं डिपॉझिट, 22,000 रुपयांची फी", "1.5 लाखांचं डिपॉझिट, 22 हजार रुपयांची फी"],
     ["ta", "₹45 ஆயிரத்தை, 2,000 ரூபாயை", "45 ஆயிரத்தை, 2 ஆயிரம் ரூபாயை"],
     ["te", "₹45 వేలు, ₹2 కోట్లు", "45 వేలు, 2 కోట్లు"],
-    ["en", "₹2 million, ₹1.5 lakhs, and ₹500 Lakhan gave", "2 million, 1.5 lakhs, and 500 rupees Lakhan gave"],
+    ["en", "₹2 million, ₹1.5 lakhs, and ₹500 Lakhan gave", "2 million, 1.5 lakhs, and 5 hundred rupees Lakhan gave"],
   ])("keep a word for thousands or lakhs as it is, in %s", (language, written, aloud) => expect(amountsAloud(written, language)).toBe(aloud));
 
   it("are written out when they are short", () => {
@@ -53,6 +60,7 @@ describe("Amounts, the way the voice gets them", () => {
     expect(amountsAloud("₹2,478.36 का बिल", "hi")).toBe("2 हज़ार 478.36 रुपये का बिल");
     expect(amountsAloud("₹99.50", "en")).toBe("99.50 rupees");
     expect(amountsAloud("₹2,000.50", "en")).toBe("2000.50 rupees");
+    expect(amountsAloud("₹2,478.36", "en")).toBe("2 thousand 4 hundred 78.36 rupees");
   });
 
   it("leave every other number alone", () => {
@@ -80,6 +88,13 @@ describe("Amounts, however they are written", () => {
     ["₹2,478.36, or 2478 rupees 36 paise", [2478, 2478]],
     ["It was 45 हज़ार. 3 days later", [45000]],
     ["18, ₹450", [450]],
+    ["₹500 10 days ago", [500]],
+    ["twelve thousand nine hundred ninety-nine rupees", [12999]],
+    ["one lakh five thousand two hundred and fifty rupees, and one thousand and five", [105250, 1005]],
+    ["one two hundred and fifty rupees", [250]],
+    ["a hundred rupees, twenty five hundred, fifteen days", [100, 2500]],
+    ["1 thousand 2 hundred 50 rupees", [1250]],
+    ["ആയിരത്തി ഇരുനൂറ്റി 50 രൂപയും തൊള്ളായിരം രൂപയും", [1250, 900]],
     ["२२ हजारांचा चेक", [22000]],
     ["45 ஆயிரத்தை", [45000]],
     ["3 వేలు", [3000]],

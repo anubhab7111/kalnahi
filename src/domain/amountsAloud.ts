@@ -16,8 +16,27 @@ const SHORT: Partial<Record<string, number>> = { k: 1e3, l: 1e5, cr: 1e7 };
 type Many = readonly [alone: string, withMore: string, one?: string];
 const plain = (word: string): Many => [word, word];
 
-const WORDS: Record<SupportedLanguage, { crore: Many; lakh: Many; thousand: Many; rupees: string }> = {
-  en: { crore: plain("crore"), lakh: plain("lakh"), thousand: plain("thousand"), rupees: "rupees" },
+/** Malayalam has a word of its own for every hundred. */
+const HUNDREDS: readonly Many[] = [
+  ["നൂറ്", "നൂറ്റി"],
+  ["ഇരുനൂറ്", "ഇരുനൂറ്റി"],
+  ["മുന്നൂറ്", "മുന്നൂറ്റി"],
+  ["നാനൂറ്", "നാനൂറ്റി"],
+  ["അഞ്ഞൂറ്", "അഞ്ഞൂറ്റി"],
+  ["അറുനൂറ്", "അറുനൂറ്റി"],
+  ["എഴുനൂറ്", "എഴുനൂറ്റി"],
+  ["എണ്ണൂറ്", "എണ്ണൂറ്റി"],
+  ["തൊള്ളായിരം", "തൊള്ളായിരത്തി"],
+];
+/** Whatever their ending. Saaras also writes ഇരുന്നൂറ്റി. */
+const HUNDRED = HUNDREDS.map(([word]) => new RegExp(`^${word.slice(0, -1).replace("നൂറ", "(?:ന്)?നൂറ")}`, "u"));
+
+/**
+ * In Malayalam and English the hundreds are words too. From "ആയിരത്തി 250" the copied voice made 1,209, 1,259 or 1,299 in
+ * three of five tries, and from "1 thousand 250" once 1,200. With the hundreds as words both were right every time.
+ */
+const WORDS: Record<SupportedLanguage, { crore: Many; lakh: Many; thousand: Many; hundreds?: readonly Many[]; rupees: string }> = {
+  en: { crore: plain("crore"), lakh: plain("lakh"), thousand: plain("thousand"), hundreds: HUNDREDS.map((_, i) => plain(`${i + 1} hundred`)), rupees: "rupees" },
   hinglish: { crore: plain("crore"), lakh: plain("lakh"), thousand: plain("hazaar"), rupees: "rupaye" },
   hi: { crore: plain("करोड़"), lakh: plain("लाख"), thousand: plain("हज़ार"), rupees: "रुपये" },
   mr: { crore: plain("कोटी"), lakh: plain("लाख"), thousand: plain("हजार"), rupees: "रुपये" },
@@ -28,7 +47,7 @@ const WORDS: Record<SupportedLanguage, { crore: Many; lakh: Many; thousand: Many
   ta: { crore: ["கோடி", "கோடியே"], lakh: ["லட்சம்", "லட்சத்து"], thousand: ["ஆயிரம்", "ஆயிரத்து"], rupees: "ரூபாய்" },
   te: { crore: ["కోట్ల", "కోట్ల", "1 కోటి"], lakh: ["లక్షల", "లక్షల", "1 లక్ష"], thousand: ["వేల", "వేల", "వెయ్యి"], rupees: "రూపాయలు" },
   kn: { crore: ["ಕೋಟಿ", "ಕೋಟಿಯ"], lakh: ["ಲಕ್ಷ", "ಲಕ್ಷದ"], thousand: ["ಸಾವಿರ", "ಸಾವಿರದ"], rupees: "ರೂಪಾಯಿ" },
-  ml: { crore: plain("കോടി"), lakh: ["ലക്ഷം", "ലക്ഷത്തി"], thousand: ["ആയിരം", "ആയിരത്തി"], rupees: "രൂപ" },
+  ml: { crore: plain("കോടി"), lakh: ["ലക്ഷം", "ലക്ഷത്തി"], thousand: ["ആയിരം", "ആയിരത്തി"], hundreds: HUNDREDS, rupees: "രൂപ" },
 };
 /** Here a single thousand goes without the one: ஆயிரத்து 250. */
 const NO_ONE = new Set<SupportedLanguage>(["ta", "kn", "ml"]);
@@ -43,7 +62,7 @@ const RUPEES_NEXT = new RegExp(String.raw`^\s?${RUPEES.source}`, "iu");
  * fifty rupees" for "18,450 रुपये", three times out of three. People keep seeing the digits.
  */
 export function amountsAloud(text: string, language: SupportedLanguage): string {
-  const { rupees, ...many } = WORDS[language];
+  const { rupees, hundreds, ...many } = WORDS[language];
   const plainText = latinDigits(text).normalize("NFC");
   const number = String.raw`(${WITH_COMMAS}|\d+)(\.\d{1,2})?(?![\d:]|[.,]\d)`;
   const unit = String.raw`\s((?:${CRORE}|${LAKH}|${THOUSAND}|million)[\p{L}\p{M}]*)|\s?(${Object.keys(SHORT).join("|")})(?![\p{L}\p{M}])`;
@@ -71,39 +90,77 @@ export function amountsAloud(text: string, language: SupportedLanguage): string 
       const word = rest ? withMore : alone;
       parts.push(count > 1 ? `${count} ${word}` : (one ?? (worth === 1e3 && NO_ONE.has(language) ? word : `1 ${word}`)));
     }
+    const hundred = hundreds?.[Math.floor(rest / 100) - 1];
+    if (hundred) {
+      rest %= 100;
+      parts.push(hundred[rest ? 1 : 0]);
+    }
     // Nothing in "2 thousand" could carry the paise of 2,000.50.
     if (!rest && parts.length) return paise ? `${whole}${paise}` : parts.join(" ");
     return [...parts, `${rest}${paise}`].join(" ");
   }
 }
 
+const ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const NUMBER_WORD = new RegExp(String.raw`\b(?:(${TENS.join("|")})(?:[\s-](${ONES.slice(0, 9).join("|")}))?|(${ONES.join("|")}))\b`, "g");
+/** "Two hundred and fifty" is one number, "two thousand and three hundred" are two. */
+const AND = /(?<=\b(?:hundred|thousand|lakh|crore)) and(?= \d{1,2}\b(?! (?:hundred|thousand|lakh|crore|million)|[.:]\d))/g;
+
+/** In English Saaras often writes numbers out: "one thousand two hundred and fifty" becomes "1 thousand 2 hundred 50". */
+const wordsAsDigits = (text: string) =>
+  text.replace(NUMBER_WORD, (_, ten?: string, one?: string, small = "") => String(ten ? (TENS.indexOf(ten) + 2) * 10 + ONES.indexOf(one ?? "") + 1 : ONES.indexOf(small) + 1)).replace(AND, "");
+
 /**
- * Every amount from 100, as a number without its paise, however it is written: 18,450, १८,४५०, 18 हज़ार 450, 1.5 लाख or 45k.
- * "अठारह हज़ार" is read as 1000, so whoever looks for a wrong amount wants only those with digits.
+ * Every number without its paise, however it is written: 18,450, १८,४५०, 18 हज़ार 450, 1.5 लाख, 45k or, in English, eighteen
+ * thousand. "अठारह हज़ार" is read as 1000, so whoever looks for a wrong amount wants only those with digits.
  */
-export function amountsIn(text: string, onlyWithDigits = false): number[] {
+export function valuesIn(text: string, onlyWithDigits = false): number[] {
   const found: number[] = [];
   let sum = 0;
   let count: number | null = null;
   let digits = false;
+  /** Only a hundred can be followed by the rest of the same number: "2 hundred 50". */
+  let restFollows = false;
   const end = () => {
     // 4.35 lakh is 434999.99999999994 here.
     if (digits || !onlyWithDigits) found.push(Math.floor(Math.round((sum + (count ?? 0)) * 100) / 100));
     sum = 0;
+    count = null;
     digits = false;
   };
-  for (const token of plainDigits(text).normalize("NFC").toLowerCase().match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[.।?!]/gu) ?? []) {
+  for (const token of wordsAsDigits(plainDigits(text).normalize("NFC").toLowerCase()).match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[.,।?!]/gu) ?? []) {
+    // Saaras also writes "18 हजार, 450 रुपये", but "2 hundred, 15 days" are two.
+    if (token === ",") {
+      restFollows = false;
+      continue;
+    }
     const worth = WORTH.find(([word]) => word.test(token))?.[1] ?? (count === null ? undefined : SHORT[token]);
     if (worth) {
       sum += (count ?? 1) * worth;
       count = null;
+      restFollows = false;
+      continue;
+    }
+    const own = HUNDRED.findIndex((word) => word.test(token)) + 1;
+    if (own || token.startsWith("hundred")) {
+      if (own && count !== null) end();
+      count = (own || (count ?? 1)) * 100;
+      restFollows = true;
       continue;
     }
     const number = /^\d/.test(token) ? Number(token) : null;
-    if (number === null || count !== null) end();
-    count = number;
+    if (restFollows && count !== null && number !== null && number < 100) count += number;
+    else {
+      if (number === null || count !== null) end();
+      count = number;
+    }
     digits ||= number !== null;
+    restFollows = false;
   }
   end();
-  return found.filter((amount) => amount >= 100);
+  return found.filter(Boolean);
 }
+
+/** The numbers from 100 on. Smaller ones are rarely money, and Saaras writes them in words now and then. */
+export const amountsIn = (text: string, onlyWithDigits = false) => valuesIn(text, onlyWithDigits).filter((amount) => amount >= 100);
