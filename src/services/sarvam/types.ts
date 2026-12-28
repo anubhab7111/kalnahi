@@ -120,6 +120,12 @@ export interface SecondOpinionResult {
   recommendedAction: string;
 }
 
+/** Where a search is going on at Sarvam. */
+export interface SearchTicket {
+  conversationId: string;
+  responseId: string;
+}
+
 export interface SarvamAdapterSuite {
   isMock: boolean;
   llm: {
@@ -206,5 +212,13 @@ export interface SarvamAdapterSuite {
       targetLanguage: SupportedLanguage;
       mode?: "formal" | "modern-colloquial" | "code-mixed";
     }): Promise<string>;
+  };
+  /** An agent that looks for a company's own page. It takes half a minute, so the answer is picked up later. */
+  companySearch: {
+    start(input: { company: string; purpose: "complaint" | "booking" }): Promise<SearchTicket>;
+    /** What the agent picked, and all that its searches showed. Null while it is still looking. */
+    answer(ticket: SearchTicket): Promise<{ picked: string[]; results: string[] } | null>;
+    /** Removes the question and the answer at Sarvam. Never fails. */
+    forget(ticket: SearchTicket): Promise<void>;
   };
 }

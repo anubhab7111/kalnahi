@@ -12,6 +12,7 @@ export type ErrorCode =
   | "DAILY_LIMIT"
   | "SARVAM_CREDITS_EXHAUSTED"
   | "SARVAM_UPSTREAM_ERROR"
+  | "NOT_IN_DEMO"
   | "INTERNAL_ERROR";
 
 export class AppError extends Error {

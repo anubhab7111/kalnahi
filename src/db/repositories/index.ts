@@ -24,8 +24,10 @@ import {
   type TaskCategory,
 } from "@/domain/policyEngine";
 import { otherSideName } from "@/domain/callScripts";
+import { questionAbout } from "@/domain/contacts";
 import { tasksWithSameCompany } from "@/domain/sameCompany";
 import { formatInr, newId, nowIso, parseJson } from "@/lib/utils";
+import { readSearch, searchFrom } from "./companySearches";
 
 function rowToWeights(row?: typeof adaptationProfiles.$inferSelect): PolicyWeights {
   if (!row) return { ...DEFAULT_POLICY_WEIGHTS };
@@ -204,19 +206,24 @@ export async function getWorkspaceData(sessionId: string) {
   };
 }
 
-export async function getTaskDetail(sessionId: string, taskId: string) {
+/** The task, if it belongs to this person. */
+export async function getTask(sessionId: string, taskId: string) {
   await ensureSchema();
-  const db = getDb();
-
-  const taskRows = await db
+  const rows = await getDb()
     .select()
     .from(tasks)
     .where(and(eq(tasks.id, taskId), eq(tasks.sessionId, sessionId)))
     .limit(1);
-  const task = taskRows[0];
-  if (!task) return null;
+  return rows[0] ?? null;
+}
 
-  const [stepRows, docRows, draftRows, memRows, callRows, allLinks, sessionTasks, weights, taskFeedback] =
+export async function getTaskDetail(sessionId: string, taskId: string) {
+  const task = await getTask(sessionId, taskId);
+  if (!task) return null;
+  const db = getDb();
+  const question = questionAbout(task);
+
+  const [stepRows, docRows, draftRows, memRows, callRows, allLinks, sessionTasks, weights, taskFeedback, searchRow] =
     await Promise.all([
       db.select().from(taskSteps).where(eq(taskSteps.taskId, taskId)).orderBy(asc(taskSteps.stepOrder)),
       db.select().from(documents).where(eq(documents.taskId, taskId)).orderBy(desc(documents.createdAt)),
@@ -227,6 +234,7 @@ export async function getTaskDetail(sessionId: string, taskId: string) {
       db.select().from(tasks).where(eq(tasks.sessionId, sessionId)),
       getPolicyWeights(sessionId, task.category as TaskCategory),
       db.select().from(feedbackEvents).where(eq(feedbackEvents.sessionId, sessionId)).orderBy(desc(feedbackEvents.createdAt)).limit(6),
+      question && readSearch(question),
     ]);
 
   const relatedLinks = allLinks
@@ -270,6 +278,7 @@ export async function getTaskDetail(sessionId: string, taskId: string) {
             redFlagCount: papers.reduce((sum, paper) => sum + parseJson<unknown[]>(paper.redFlagsJson, []).length, 0),
           }
         : null,
+    companySearch: searchFrom(searchRow),
     weights,
     uiPolicy: computeUiPolicy(weights, task.stakesScore),
     recentFeedback: taskFeedback,

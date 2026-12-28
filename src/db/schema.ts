@@ -248,3 +248,14 @@ export const dailyUsage = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.kind] })]
 );
+
+/** Where a company reads its mail, as a search found it. It belongs to nobody, and the id is a hash, never the name. */
+export const companySearches = sqliteTable("company_searches", {
+  id: text("id").primaryKey(),
+  status: text("status", { enum: ["searching", "found", "nothing"] }).notNull(),
+  conversationId: text("conversation_id"),
+  responseId: text("response_id"),
+  pagesJson: text("pages_json").notNull().default("[]"),
+  updatedAt: text("updated_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+});

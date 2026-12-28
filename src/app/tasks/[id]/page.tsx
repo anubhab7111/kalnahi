@@ -10,9 +10,11 @@ import { describeChange } from "@/components/adaptive/diff";
 import { AppHeader } from "@/components/AppHeader";
 import { DocumentPanel, documentNoun } from "@/components/tasks/DocumentPanel";
 import { DraftEditor } from "@/components/tasks/DraftEditor";
+import { IfNoAnswer } from "@/components/tasks/IfNoAnswer";
 import { NextMove } from "@/components/tasks/NextMove";
 import { SampleTag } from "@/components/tasks/SampleTag";
 import { SecondOpinion, useSecondOpinion } from "@/components/tasks/SecondOpinion";
+import { SendTo, useCompanySearch } from "@/components/tasks/SendTo";
 import { StepList } from "@/components/tasks/StepList";
 import type { TaskDetail, TaskStep } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
@@ -20,13 +22,15 @@ import { Notice } from "@/components/ui/Notice";
 import { ProgressLine } from "@/components/ui/ProgressLine";
 import { Struck } from "@/components/ui/Struck";
 import { otherSideName } from "@/domain/callScripts";
+import { recipientFor } from "@/domain/contacts";
 import type { SupportedLanguage } from "@/domain/languages";
 import { describeLink, percent } from "@/domain/plainLanguage";
+import { tellingStep } from "@/domain/reminder";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { RequestError, postJson, request } from "@/lib/api";
 import { playAudioResponse, type SpokenLine } from "@/lib/audio";
-import { cn, formatDue, formatInr, formatWhen } from "@/lib/utils";
+import { cn, formatDue, formatInr, formatWhen, nowIso } from "@/lib/utils";
 
 type SectionId = "steps" | "document" | "message" | "more";
 
@@ -43,6 +47,7 @@ export default function TaskPage() {
   const sectionRefs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
 
   const secondOpinion = useSecondOpinion(taskId);
+  const companySearch = useCompanySearch(taskId, data?.companySearch ?? null);
   useAdaptivePolicy(data?.uiPolicy);
   const dismissDiff = useCallback(() => setDiff(null), []);
 
@@ -104,7 +109,8 @@ export default function TaskPage() {
     if (!data) return;
     const isCompleted = step.isCompleted !== 1;
     // Draw the line at once; the server's answer follows with the next step.
-    setData({ ...data, steps: data.steps.map((s) => (s.id === step.id ? { ...s, isCompleted: isCompleted ? 1 : 0 } : s)) });
+    const ticked = { isCompleted: isCompleted ? 1 : 0, completedAt: isCompleted ? nowIso() : null };
+    setData({ ...data, steps: data.steps.map((s) => (s.id === step.id ? { ...s, ...ticked } : s)) });
     try {
       await postJson(`/api/tasks/${taskId}/steps/${step.id}`, { isCompleted }, "PATCH");
       setData(await fetchDetail());
@@ -165,7 +171,9 @@ export default function TaskPage() {
   const practiceCalls = data.calls.filter((c) => c.outcomeSummary);
   const guided = uiPolicy.density === "guided";
   const due = formatDue(task.dueDate);
-  const sendStep = steps.find((s) => s.stepType === "send_draft" && s.isCompleted !== 1);
+  const contact = recipientFor(task);
+  const byPhone = Boolean(contact?.phone);
+  const sendStep = tellingStep(steps, byPhone);
 
   const sections: Array<{ id: SectionId; tab: string; title: string; body: React.ReactNode }> = [
     {
@@ -200,28 +208,35 @@ export default function TaskPage() {
           {
             id: "message" as const,
             tab: "Message",
-            title: draft.channel === "whatsapp" ? "WhatsApp message to send" : draft.channel === "email" ? "Email to send" : "Letter to send",
+            title: byPhone ? "What to say on the phone" : draft.channel === "whatsapp" ? "WhatsApp message to send" : draft.channel === "email" ? "Email to send" : "Letter to send",
             body: (
-              <DraftEditor
-                key={draft.id}
-                draft={draft}
-                taskTitle={task.title}
-                busy={busy}
-                onSave={(body) =>
-                  change(async () => {
-                    const res = await postJson<{ adaptation: { reason: string } }>(`/api/drafts/${draft.id}`, { body }, "PATCH");
-                    return res.adaptation;
-                  })
-                }
-                onRewrite={(language: SupportedLanguage) =>
-                  change(async () => {
-                    await postJson(`/api/tasks/${taskId}/drafts`, { channel: draft.channel, language });
-                    return language === weights.preferredLanguage ? null : { reason: "You switched language, so new drafts, recaps and calls will use it." };
-                  })
-                }
-                onRate={(helpful) => void sendFeedback(helpful ? "thumbs_up" : "thumbs_down")}
-                onSent={sendStep ? () => void toggleStep(sendStep) : undefined}
-              />
+              <div className="space-y-10">
+                <DraftEditor
+                  key={draft.id}
+                  draft={draft}
+                  taskTitle={task.title}
+                  busy={busy}
+                  contact={contact}
+                  sample={isSample(task)}
+                  onSave={(body) =>
+                    change(async () => {
+                      const res = await postJson<{ adaptation: { reason: string } }>(`/api/drafts/${draft.id}`, { body }, "PATCH");
+                      return res.adaptation;
+                    })
+                  }
+                  onRewrite={(language: SupportedLanguage) =>
+                    change(async () => {
+                      await postJson(`/api/tasks/${taskId}/drafts`, { channel: draft.channel, language });
+                      return language === weights.preferredLanguage ? null : { reason: "You switched language, so new drafts, recaps and calls will use it." };
+                    })
+                  }
+                  onRate={(helpful) => void sendFeedback(helpful ? "thumbs_up" : "thumbs_down")}
+                  onSent={sendStep ? () => void toggleStep(sendStep) : undefined}
+                >
+                  <SendTo task={task} sample={isSample(task)} canSearch={mockMode !== true} state={companySearch} />
+                </DraftEditor>
+                <IfNoAnswer taskId={taskId} task={task} steps={steps} />
+              </div>
             ),
           },
         ]

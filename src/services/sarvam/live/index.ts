@@ -9,6 +9,7 @@ import { LANGUAGE_NAMES, mapBcp47ToSupportedLanguage } from "@/domain/languages"
 import { ownWords } from "../ownWords";
 import { LANGUAGE_TO_BCP47, type DraftGenerationInput, type SarvamAdapterSuite } from "../types";
 import { CALL_SUMMARY, DOCUMENT_FACTS, MESSAGE, planFrom, rewriteOf } from "./answers";
+import { companySearch } from "./companySearch";
 import { documentText, type DocAiResults } from "./documentText";
 import { sarvamFetch } from "./request";
 import { streamVoice } from "./voice";
@@ -746,5 +747,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
         return (res.translated_text ?? text).trim();
       },
     },
+
+    companySearch,
   };
 }

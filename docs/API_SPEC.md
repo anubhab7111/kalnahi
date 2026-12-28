@@ -68,7 +68,7 @@ Every Sarvam step finishes before the first row is written, so a note is saved w
 ## 3. Tasks, Steps & Drafts
 
 ### `GET /api/tasks/[id]`
-Returns full task detail: extracted document data, linked sibling tasks, ordered steps, drafts, memory card, call sessions summary, and computed `taskUiPolicy` + adaptation trace.
+Returns full task detail: extracted document data, linked sibling tasks, ordered steps, drafts, memory card, call sessions summary, and computed `taskUiPolicy` + adaptation trace. `companySearch` is what a search has already found out about the company, as in `POST /api/tasks/[id]/contacts`, or `null`.
 
 ### `PATCH /api/tasks/[id]`
 Updates `status`, `dueDate`, or triggers `snooze` (moves the due date one day later, or to tomorrow if the task is late or has no date, increments `snooze_count` and emits an implicit `reminder_snoozed` signal to the Adaptive Policy Engine!).
@@ -81,6 +81,19 @@ Generates (or regenerates in a simpler/firmer tone or different language: `en | 
 
 ### `PATCH /api/drafts/[id]`
 Saves user edits to a draft. Compares length/tone diff against `original_body` and emits `draft_edited` signal so future drafts adapt automatically!
+
+### `POST /api/tasks/[id]/contacts`
+Starts looking for the company's own page, for a company that isn't on KalNahi's list. An agent at Sarvam (Cowork, Managed Agents API) gets the company's name and whether it's about a complaint or a booking, and nothing else. If somebody has asked about the same company before, the answer is there at once (ADR-022).
+- **Response `200`:** `{ search }`, which is `{ status: "searching" }`, `{ status: "found", pages: string[], checkedOn: string }` with one or two links, or `{ status: "nothing", checkedOn: string }`. An address or a phone number never comes from a search.
+- **Errors:** `400` if there is nothing to look up, `402` without credits, `409` in the simulation, `429` when today's searches are used up.
+
+### `GET /api/tasks/[id]/contacts`
+How far that search is, in the same form. The browser asks every three seconds. `search` is `null` if it came to nothing and can be started again.
+
+### `GET /api/tasks/[id]/reminder`
+The day by which the company should have answered, as a calendar file. It has the official place to go to if they didn't.
+- **Response `200`:** `text/calendar`, one event for the whole day, with an alarm at nine in the morning.
+- **Response `404`:** neither the message nor the call is ticked off yet, or KalNahi can't say where to go next.
 
 ### `POST /api/tasks/[id]/speak`
 Prepares a spoken recap: the given `text`, or else the task's `memory_card.spoken_script`, in the adapted language and pace. It answers at once, and the voice comes from `GET /api/voice/[id]`.
@@ -148,5 +161,5 @@ Returns `{ ok: true, mockMode, dbReady, version }`, with `mockMode` as in `GET /
 ## 7. Rate Limits & Error Codes
 
 - Rate limit (per signed session): max `20` live intake/call turns per minute in `MOCK_MODE=false` (`120/min` in mock mode) to protect Sarvam credits.
-- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`; `0` means none at all). Notes and rewrites then answer `DAILY_LIMIT`. Calls go on with the script, and voices answer `204` (ADR-020).
-- Standard error codes: `INVALID_INPUT (400)`, `UNSUPPORTED_FILE (415)`, `FILE_TOO_LARGE (413)`, `UNREADABLE_DOCUMENT (422)`, `UNAUTHORIZED_SESSION (401)`, `NOT_FOUND (404)`, `RATE_LIMITED (429)`, `DAILY_LIMIT (429)`, `SARVAM_CREDITS_EXHAUSTED (402)`, `SARVAM_UPSTREAM_ERROR (502)`.
+- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters, and `30` searches for a company's page (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`, `_SEARCHES`; `0` means none at all). Notes, rewrites and searches then answer `DAILY_LIMIT`. Calls go on with the script, and voices answer `204` (ADR-020).
+- Standard error codes: `INVALID_INPUT (400)`, `UNSUPPORTED_FILE (415)`, `FILE_TOO_LARGE (413)`, `UNREADABLE_DOCUMENT (422)`, `UNAUTHORIZED_SESSION (401)`, `NOT_FOUND (404)`, `NOT_IN_DEMO (409)`, `RATE_LIMITED (429)`, `DAILY_LIMIT (429)`, `SARVAM_CREDITS_EXHAUSTED (402)`, `SARVAM_UPSTREAM_ERROR (502)`.

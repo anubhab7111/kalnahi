@@ -10,6 +10,7 @@ const BUILT_ON = [
   ["Bulbul v4", "speaks the recaps and the replies"],
   ["Mayura", "puts KalNahi's greeting and refusals into nine more languages"],
   ["Token Factory", "gives your bill a second opinion from a different model"],
+  ["Cowork", "finds a company's own page when KalNahi doesn't know where to write"],
 ] as const;
 
 export function AppFooter() {

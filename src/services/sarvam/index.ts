@@ -1,3 +1,4 @@
+import { CANT_SEARCH } from "@/domain/contacts";
 import { PAUSED, USED_UP, siteState, takeFromToday } from "@/lib/dailyLimit";
 import { getEnv, type PaidKind } from "@/lib/env";
 import { AppError } from "@/lib/errors";
@@ -22,7 +23,7 @@ export function getSarvamAdapters(): SarvamAdapterSuite {
 /**
  * Sarvam for something that costs credits, within today's share of the whole site.
  *
- * When nothing is left, a call goes on with the script, and `isMock` says so. A note or a rewrite gets an honest
+ * When nothing is left, a call goes on with the script, and `isMock` says so. A note, a rewrite or a search gets an honest
  * answer instead: a script can't read somebody's bill, and a template that looks like a plan is worse than none (ADR-011).
  *
  * `take` is how much of the share this uses. Nothing, for what ends something that was already counted: refusing and
@@ -35,8 +36,8 @@ export async function sarvamFor(kind: PaidKind, { take = 1 }: { take?: number } 
   // What the script plays is free. If it counted, the calls would stay scripted until midnight after a top-up.
   const granted = creditsGone || take === 0 || (await takeFromToday(kind, take));
 
-  if (kind === "notes" || kind === "messages") {
-    if (creditsGone) throw new AppError("SARVAM_CREDITS_EXHAUSTED", PAUSED, 402);
+  if (kind === "notes" || kind === "messages" || kind === "searches") {
+    if (creditsGone) throw new AppError("SARVAM_CREDITS_EXHAUSTED", kind === "searches" ? CANT_SEARCH : PAUSED, 402);
     if (!granted) throw new AppError("DAILY_LIMIT", USED_UP[kind], 429);
     return sarvam;
   }
