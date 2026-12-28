@@ -38,6 +38,7 @@ flowchart TD
     Live --> Speech["Saaras STT + Bulbul TTS"]
     Live --> Mayura["Mayura (Fixed Lines in 9 More Languages)"]
     Live --> Cowork["Cowork Agent (Finds a Company's Own Page)"]
+    Live --> Clone["Content Studio (a Message in the Person's Own Voice)"]
     Live --> Voice["Voice Agent (Keeps You Company While You Do a Step)"]
 ```
 
@@ -48,7 +49,7 @@ flowchart TD
 ### Routes & Pages
 - `/` — **Unified KalNahi Workspace:** Clean calm header (session status, `MOCK / LIVE` transparent pill, privacy button), **Omni-Intake Bar** (text + file drop + voice mic), **Task Graph / Memory Cards** list, and 3 starter demo triggers when empty.
 - `/tasks/[id]` — **Task Execution Workbench:**
-  - *Left/Main Panel:* Decoded document summary, linked intersecting tasks, ordered step checklist, formal dispute/message draft editor (with `👍/👎` & *"Simpler"* quick actions), who the message goes to and what to do if they don't answer (ADR-022), and **"Resume Where You Left Off"** memory card + `Bulbul` audio recap. **"Do it with me"** opens a live voice that stays at the bottom of the page while they do the next step (ADR-024).
+  - *Left/Main Panel:* Decoded document summary, linked intersecting tasks, ordered step checklist, formal dispute/message draft editor (with `👍/👎` & *"Simpler"* quick actions), who the message goes to and what to do if they don't answer (ADR-022), a voice note in the person's own voice (ADR-025), and **"Resume Where You Left Off"** memory card + `Bulbul` audio recap. **"Do it with me"** opens a live voice that stays at the bottom of the page while they do the next step (ADR-024).
   - *Right Panel (tabbed on mobile):* **Adaptive Trace** (collapsible pill explaining *why* KalNahi adapted layout, language, pace & safety strictness).
 - `/tasks/[id]/call` — **Live Multilingual Voice Call Studio:**
   - Top bar: call state, language selector (EN / HI / Hinglish / MR / TA), rep mode toggle (*AI Support Rep Simulator* vs *Human Mic*).
@@ -158,6 +159,7 @@ flowchart LR
     LiveSet --> E5["POST /translate (mayura:v1: modern-colloquial / formal / code-mixed)"]
     LiveSet --> E6["Managed Agents (Cowork): POST /v1/conversations + /v1/responses, then ask until it's done"]
     LiveSet --> E7["Voice Agents: GET .../apps/{id}/url for a signed address, and the browser opens a WebSocket there"]
+    LiveSet --> E8["Content Studio, instant voice cloning: POST /voices/clone, one request for each part of a note"]
 ```
 
 *(All endpoints, model IDs, and headers verified directly against `docs.sarvam.ai` — auth header: `api-subscription-key`, multi-turn cache affinity: `x-session-affinity`. The agents live at `chat.sarvamclaw.sarvam.ai` and take the same key as `Authorization: Bearer`. Voice Agents live at `apps.sarvam.ai` and take a key of their own as `X-API-Key`.)*
@@ -192,6 +194,7 @@ flowchart LR
 | **Sensitive Data Leakage (OTP / Aadhaar / PAN)** | Regex pre-screen + `Prism` semantic gate block outbound sensitive data; apps that show the caller the screen, such as AnyDesk, stop the call (ADR-019); raw uploaded files **never persisted** in V1; PII redactor masks digits in logs |
 | **A Voice That Is Recorded Elsewhere** | Sarvam records the line of "Do it with me". The app says so before the microphone opens, doesn't offer it for a bill that only has to be paid, and tells the agent only the step, the company and the amount (ADR-024) |
 | **False Contact Details** | Addresses and phone numbers only come from a list that was checked by hand. A page from a web search counts only if its site carries the company's name, and it's shown as unchecked (ADR-022) |
+| **A Copied Voice in the Wrong Hands** | Only the voice that has read out the permission is copied, and only for one note. The note begins by saying that AI made it. KalNahi refuses to say anything that asks for more than what is owed, and listens to the finished note before anybody gets it. It stores neither the recording nor the voice (ADR-025) |
 | **Malicious File Uploads** | Magic-byte / MIME allowlist (`pdf`, `png`, `jpg`, `webp`), 4 MB hard limit, zero execution/serving of uploaded binaries |
 | **SQL Injection / XSS** | Parameterized Drizzle ORM queries only; React JSX escaping; zero `dangerouslySetInnerHTML` |
 | **Credit Exhaustion / Abuse** | Per-session sliding-window rate limits on live AI & audio routes + explicit payload length caps + a daily share for the whole site, counted in the database (ADR-020) |

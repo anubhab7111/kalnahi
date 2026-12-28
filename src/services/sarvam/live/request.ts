@@ -8,6 +8,8 @@ const DEFAULT_TIMEOUT_MS = 22_000;
 interface Options {
   timeoutMs?: number;
   sessionAffinityId?: string;
+  /** Here a 403 is about this one request. Anywhere else it means that the key is refused. */
+  own403?: boolean;
 }
 
 /** Every request to Sarvam goes through here, so that each refusal becomes words that people can act on. */
@@ -30,7 +32,7 @@ async function ask<T>(path: string, init: RequestInit, options: Options, read: (
     });
 
     // 402: the credits are gone. 403: the key is refused. Nothing live works after either, so the whole site takes a rest.
-    if (res.status === 402 || res.status === 403) {
+    if (res.status === 402 || (res.status === 403 && !options.own403)) {
       logger.error("sarvam_account_unusable", { path, status: res.status });
       await noteCreditsGone();
       throw new AppError("SARVAM_CREDITS_EXHAUSTED", PAUSED, 402);

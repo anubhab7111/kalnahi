@@ -53,6 +53,9 @@ export const LANGUAGE_TO_BCP47: Record<SupportedLanguage, string> = Object.fromE
   LANGUAGE_OPTIONS.map((l) => [l.code, l.bcp47])
 ) as Record<SupportedLanguage, string>;
 
+/** For the `lang` attribute, which picks the letters and the voice of a screen reader. Hinglish is Hindi in Latin letters. */
+export const langTag = (language: SupportedLanguage) => (language === "hinglish" ? "hi-Latn" : LANGUAGE_TO_BCP47[language]);
+
 /** English names for sentences in the interface. */
 export const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
   ...(Object.fromEntries(LANGUAGE_OPTIONS.map((l) => [l.code, l.englishName])) as Record<SupportedLanguage, string>),

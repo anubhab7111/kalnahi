@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Copy, ExternalLink, Mail, MessageCircle, Phone, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Check, Copy, ExternalLink, Mail, MessageCircle, Mic, Phone, ThumbsDown, ThumbsUp } from "lucide-react";
 import { button } from "@/components/ui/button";
 import { LanguageSelect } from "@/components/ui/LanguageSelect";
 import { Notice } from "@/components/ui/Notice";
 import type { CompanyContact } from "@/domain/contacts";
-import { LANGUAGE_NAMES, LANGUAGE_TO_BCP47, type SupportedLanguage } from "@/domain/languages";
+import { LANGUAGE_NAMES, langTag, type SupportedLanguage } from "@/domain/languages";
 import type { Draft } from "./types";
+import { VoiceNotePanel } from "./VoiceNotePanel";
 
 interface DraftEditorProps {
   draft: Draft;
@@ -17,6 +19,8 @@ interface DraftEditorProps {
   contact: CompanyContact | null;
   /** A made-up task. Its message must not reach a real desk. */
   sample: boolean;
+  /** Offers to say the message in the person's own voice. `speaks` is their language. */
+  voiceNote?: { taskId: string; speaks: SupportedLanguage };
   onSave: (body: string) => Promise<void>;
   onRewrite: (language: SupportedLanguage) => Promise<void>;
   onRate: (helpful: boolean) => void;
@@ -27,11 +31,13 @@ interface DraftEditorProps {
 }
 
 /** Mount with `key={draft.id}` so a new draft starts from its own text. */
-export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, onRewrite, onRate, onSent, children }: DraftEditorProps) {
+export function DraftEditor({ draft, taskTitle, busy, contact, sample, voiceNote, onSave, onRewrite, onRate, onSent, children }: DraftEditorProps) {
   const [body, setBody] = useState(draft.body);
   const [copied, setCopied] = useState(false);
   const [opened, setOpened] = useState(false);
   const [pendingLanguage, setPendingLanguage] = useState<SupportedLanguage | null>(null);
+  const [saying, setSaying] = useState(false);
+  const sayIt = useRef<HTMLButtonElement>(null);
   const edited = body !== draft.body;
 
   async function copy() {
@@ -45,6 +51,8 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, o
   const emailFirst = Boolean(contact?.email) || draft.channel !== "whatsapp";
   const firstChoice = elsewhere ? "elsewhere" : emailFirst ? "email" : "whatsapp";
   const variant = (choice: typeof firstChoice) => (choice === firstChoice ? "primary" : "quiet");
+  /** A company from the list takes complaints by email, by phone or on its page. Nobody there listens to a voice note. */
+  const toPerson = sample || !contact;
 
   const whatsapp = (
     <a
@@ -110,7 +118,7 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, o
         aria-label="Message"
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        lang={draft.language === "hinglish" ? "hi-Latn" : LANGUAGE_TO_BCP47[draft.language]}
+        lang={langTag(draft.language)}
         rows={Math.min(14, Math.max(5, body.split("\n").length + Math.ceil(body.length / 90)))}
         disabled={busy}
         className="block w-full resize-y rounded-md bg-wash px-4 py-3 disabled:opacity-60"
@@ -143,12 +151,31 @@ export function DraftEditor({ draft, taskTitle, busy, contact, sample, onSave, o
           {copied ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}
           {copied ? "Copied" : "Copy"}
         </button>
+        {voiceNote && toPerson && !saying && (
+          <button type="button" ref={sayIt} className={button("quiet")} onClick={() => setSaying(true)}>
+            <Mic className="size-5" aria-hidden="true" />
+            Say it in your voice
+          </button>
+        )}
         {edited && (
           <button type="button" disabled={busy || !body.trim()} className={button("quiet")} onClick={() => void onSave(body)}>
             Save my changes
           </button>
         )}
       </div>
+
+      {voiceNote && saying && (
+        <VoiceNotePanel
+          {...voiceNote}
+          language={draft.language}
+          message={body}
+          onSend={() => setOpened(true)}
+          onClose={() => {
+            flushSync(() => setSaying(false));
+            sayIt.current?.focus();
+          }}
+        />
+      )}
 
       {opened && onSent && (
         <Notice tone="ask">

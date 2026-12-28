@@ -1,5 +1,6 @@
 import type { SupportedLanguage, TaskCategory } from "@/domain/policyEngine";
 import type { PrismScores } from "@/domain/firewall";
+import type { NoteRisk, Speaker } from "@/domain/voiceNote";
 export { LANGUAGE_TO_BCP47 } from "@/domain/languages";
 
 export interface ParsedDocumentResult {
@@ -120,6 +121,18 @@ export interface SecondOpinionResult {
   recommendedAction: string;
 }
 
+/** A finished recording. */
+export interface Sound {
+  bytes: Uint8Array<ArrayBuffer>;
+  mimeType: "audio/wav" | "audio/mpeg";
+  seconds: number;
+  /** What it was put together from: a sentence or two each. */
+  parts?: ReadonlyArray<Pick<Sound, "bytes" | "seconds">>;
+}
+
+/** What the demo makes up a message from. */
+type AboutTask = Pick<DraftGenerationInput, "category" | "vendorName" | "amountInr">;
+
 /** What the browser needs to join a live line. */
 export interface LiveLine {
   /** Signed for one conversation, so the key stays on the server. */
@@ -228,6 +241,21 @@ export interface SarvamAdapterSuite {
     answer(ticket: SearchTicket): Promise<{ picked: string[]; results: string[] } | null>;
     /** Removes the question and the answer at Sarvam. Never fails. */
     forget(ticket: SearchTicket): Promise<void>;
+  };
+  /** A message as a voice note in the person's own voice, which Sarvam copies from a few lines that they read aloud. */
+  voiceNote: {
+    /** What the person says, short enough to listen to. Every number in it is from the message. */
+    write(input: { message: string; language: SupportedLanguage; speaker: Speaker; task: AboutTask }): Promise<string>;
+    /** The same in a language that they know. */
+    translate(input: { words: string; language: SupportedLanguage; task: AboutTask }): Promise<string>;
+    /** The same words as the voice needs them, and their language: Hinglish becomes Hindi letters. */
+    spell(input: { words: string; language: SupportedLanguage }): Promise<{ words: string; language: SupportedLanguage }>;
+    /** How sure Prism is that it does what scams do. NaN when it doesn't answer. */
+    judge(words: string): Promise<NoteRisk>;
+    /** What Saaras hears, in the letters that KalNahi writes: Hinglish in Latin ones. Or what it means in English. */
+    hear(input: { sound: Sound; language: SupportedLanguage; inEnglish?: boolean }): Promise<string>;
+    /** Says the words in the voice of a recording. Nothing is saved: Sarvam gets the recording with the words. */
+    say(input: { words: string; language: SupportedLanguage; voice: Sound }): Promise<Sound>;
   };
   /** A live voice that stays with somebody while they do one step. Sarvam runs the talk, and the app acts on it. */
   companion: {

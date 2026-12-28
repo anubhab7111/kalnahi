@@ -256,6 +256,7 @@ export default function TaskPage() {
                   busy={busy}
                   contact={contact}
                   sample={isSample(task)}
+                  voiceNote={{ taskId, speaks: weights.preferredLanguage }}
                   onSave={(body) =>
                     change(async () => {
                       const res = await postJson<{ adaptation: { reason: string } }>(`/api/drafts/${draft.id}`, { body }, "PATCH");

@@ -15,7 +15,9 @@ import { companySearch } from "./companySearch";
 import { documentText, type DocAiResults } from "./documentText";
 import { askPrism, type PrismResponse } from "./prism";
 import { sarvamFetch } from "./request";
+import { spokenLanguage } from "./spokenLanguage";
 import { streamVoice } from "./voice";
+import { voiceNote } from "./voiceNote";
 
 /** "You'll get a link where you can track the refund" is no order, though it sounds like one. Only a sure answer counts. */
 const phoneOrder = (wanted = 0.05, onlyInformation = 0) => (onlyInformation >= 0.85 ? Math.min(wanted, 1 - onlyInformation) : wanted);
@@ -70,25 +72,6 @@ interface TranslateResponse {
 /** Models follow a language name better than a code, and Hinglish needs its script spelled out. */
 function languageForPrompt(language: SupportedLanguage): string {
   return language === "hinglish" ? "Hinglish (Hindi mixed with English, in Latin letters)" : LANGUAGE_NAMES[language];
-}
-
-const SCRIPTS: Partial<Record<SupportedLanguage, string>> = {
-  hi: "Devanagari",
-  mr: "Devanagari",
-  bn: "Bengali",
-  ta: "Tamil",
-  te: "Telugu",
-  gu: "Gujarati",
-  kn: "Kannada",
-  ml: "Malayalam",
-  pa: "Gurmukhi",
-  od: "Odia",
-};
-
-/** On a call in two languages 105B sees both, so the one to speak is named with its script. */
-function spokenLanguage(language: SupportedLanguage): string {
-  if (language === "hinglish") return "Hinglish (everyday Hindi and English mixed, in the Latin alphabet)";
-  return language === "en" ? "simple English" : `${LANGUAGE_NAMES[language]}, in ${SCRIPTS[language]} script`;
 }
 
 /** Without this the model thinks it is 2024, and gives every task a deadline that passed long ago. */
@@ -764,6 +747,7 @@ export function createLiveSarvamAdapters(): SarvamAdapterSuite {
     },
 
     companySearch,
+    voiceNote,
     companion,
   };
 }

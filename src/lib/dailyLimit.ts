@@ -20,6 +20,7 @@ export const USED_UP = {
   notes: `KalNahi has read all the new notes it can for today. Try again tomorrow. ${STILL_WORKS}`,
   messages: "KalNahi has done all the rewrites and second opinions it can for today. Try again tomorrow.",
   searches: "KalNahi has done all the web searches it can for today. Try again tomorrow, or look for a contact on your bill.",
+  voiceNotes: "KalNahi has made all the voice notes it can for today. Try again tomorrow, or send the message as text.",
 };
 
 /** Takes from today's share. False when nothing is left. The database counts, so it's right on many servers at once. */

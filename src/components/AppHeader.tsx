@@ -59,7 +59,8 @@ export function AppHeader({ mockMode, onSessionPurged, slim = false }: AppHeader
   }
 
   return (
-    <header className="[--mark:1.75rem] min-[360px]:[--mark:2.25rem] sm:[--mark:3.1rem]">
+    // The logo is 5.76 times as wide as it is high. It gives way when large text leaves no room for it on a small phone.
+    <header className="[--mark:min(2.25rem,(100vw_-_9.25rem)/5.76)] sm:[--mark:3.1rem]">
       {/* As thick as the logo's own top line, so the two become one. */}
       <div className="h-[calc(var(--mark)*0.1926)] bg-ink" aria-hidden="true" />
       <div className={cn(

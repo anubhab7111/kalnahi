@@ -1,3 +1,4 @@
+import { plainDigits } from "@/domain/copiedNumbers";
 import type { SupportedLanguage } from "@/domain/languages";
 import type { SarvamAdapterSuite } from "./types";
 
@@ -45,14 +46,8 @@ export async function fixedLineForBoth(
   return { shown, spoken, translatedText: spoken === shown ? null : spoken };
 }
 
-/** In every Indian script the digits 0 to 9 sit at code points that end in 6 to F. */
-const INDIC_DIGIT = /(?![0-9])\p{Nd}/gu;
-
 /** The amounts and IDs in a line. Small numbers are left out, because "7 days" may be spoken as "saat din". */
-function numbersIn(text: string): string {
-  const plain = text.replace(INDIC_DIGIT, (digit) => String((digit.charCodeAt(0) & 15) - 6)).replace(/(?<=\d),(?=\d)/g, "");
-  return [...new Set(plain.match(/\d{3,}/g))].sort().join(" ");
-}
+const numbersIn = (text: string) => [...new Set(plainDigits(text).match(/\d{3,}/g))].sort().join(" ");
 
 /**
  * One line of a call in two languages, as the side that listens should hear it.

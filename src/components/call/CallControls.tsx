@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { Mic, Send, Square } from "lucide-react";
 import { button } from "@/components/ui/button";
+import { Segments } from "@/components/ui/Segments";
 import type { RepMode } from "@/hooks/useLiveCall";
 import { formatClock, useRecorder, type VoiceClip } from "@/hooks/useRecorder";
-import { cn } from "@/lib/utils";
 
 interface CallControlsProps {
   mode: RepMode;
@@ -44,28 +44,7 @@ export function CallControls({
 
   return (
     <div>
-      <fieldset disabled={recorder.recording} className="mb-4 inline-flex rounded-md bg-wash p-1">
-        <legend className="sr-only">Who plays the support rep</legend>
-        {MODES.map((m) => (
-          <label
-            key={m.value}
-            className={cn(
-              "flex min-h-10 cursor-pointer items-center rounded-sm px-4 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink",
-              mode === m.value ? "bg-ink text-white" : "text-ink-2 hover:text-ink"
-            )}
-          >
-            <input
-              type="radio"
-              name="rep-mode"
-              value={m.value}
-              checked={mode === m.value}
-              onChange={() => onModeChange(m.value)}
-              className="sr-only"
-            />
-            {m.label}
-          </label>
-        ))}
-      </fieldset>
+      <Segments legend="Who plays the support rep" name="rep-mode" options={MODES} value={mode} onChange={onModeChange} disabled={recorder.recording} className="mb-4" />
 
       {mode === "ai_rep_sim" ? (
         <div className="flex flex-wrap gap-3">

@@ -99,6 +99,17 @@ The day by which the company should have answered, as a calendar file. It has th
 Prepares a spoken recap: the given `text`, or else the task's `memory_card.spoken_script`, in the adapted language and pace. It answers at once, and the voice comes from `GET /api/voice/[id]`.
 - **Response `200`, a spoken line:** `{ url: string | null, fallbackText: string, language: string, pace: number }`. `url` is where the voice streams from, and the same words at the same pace always have the same one. It is `null` in the simulation, where the browser's own voice reads `fallbackText`.
 
+### `POST /api/tasks/[id]/voice-note`
+Turns a message into words that can be said aloud, and checks them. Nothing is recorded yet (ADR-025). Body: `{ message, language, speaks, speaker }`. `message` is what the box says now, `language` is that of the note, `speaks` that of the person, and `speaker` is `"woman"`, `"man"` or `null`, for languages whose verbs show it.
+- **Response `200`:** `{ id, words, meaning, leftOut }`. `meaning` is the same in the person's language, or `null` if they speak the language of the note. `leftOut` are the codes and links that stay in the written message. `id` is `null` in the simulation, where no voice can be copied.
+- **Response `422`:** there is nothing to say, or a copied voice may not say it.
+
+### `POST /api/voice-notes/[id]`
+Says that note in the person's own voice. Form fields: `recording`, in which the person reads the permission (WAV, 16 bits, 24,000 a second, one channel, 28 seconds at most), and `language`, the one that they read it in.
+- **Response `200`:** `audio/mpeg`. KalNahi doesn't store it.
+- **Response `404`:** the note isn't from this session, or it was erased.
+- **Response `422`:** the lines weren't heard from the beginning on, or the copied voice said something else twice. The page then asks for a new recording. After `429` and `502` it keeps the old one.
+
 ### `GET /api/voice/[id]`
 The voice for one line that KalNahi has already shown, streamed from `Bulbul` while it is still speaking (`SpeechAdapter.stream()`). Only for the session that the line belongs to.
 - **Response `200`:** `audio/mpeg`. The browser may keep it for a day, because the same line always sounds the same.
@@ -170,5 +181,5 @@ Returns `{ ok: true, mockMode, companion, dbReady, version }`, with `mockMode` a
 ## 7. Rate Limits & Error Codes
 
 - Rate limit (per signed session): max `20` live intake/call turns per minute in `MOCK_MODE=false` (`120/min` in mock mode) to protect Sarvam credits.
-- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters, `30` searches for a company's page, and `12` live lines for "Do it with me" (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`, `_SEARCHES`, `_COMPANIONS`; `0` means none at all). Notes, rewrites and searches then answer `DAILY_LIMIT`. Calls go on with the script, "Do it with me" goes on with its buttons, and voices answer `204` (ADR-020).
+- Daily share for the whole site in live mode, counted in the database until midnight in India: `60` notes, `60` rewrites and second opinions, `300` lines of a call, `300` voices, where a text counts once for every 250 characters, `30` searches for a company's page, `40` voice notes in people's own voices, and `12` live lines for "Do it with me" (`DAILY_LIMIT_NOTES`, `_MESSAGES`, `_CALLS`, `_VOICES`, `_SEARCHES`, `_VOICE_NOTES`, `_COMPANIONS`; `0` means none at all). Notes, rewrites, searches and voice notes then answer `DAILY_LIMIT`. Calls go on with the script, "Do it with me" goes on with its buttons, and voices answer `204` (ADR-020).
 - Standard error codes: `INVALID_INPUT (400)`, `UNSUPPORTED_FILE (415)`, `FILE_TOO_LARGE (413)`, `UNREADABLE_DOCUMENT (422)`, `UNAUTHORIZED_SESSION (401)`, `NOT_FOUND (404)`, `NOT_IN_DEMO (409)`, `RATE_LIMITED (429)`, `DAILY_LIMIT (429)`, `SARVAM_CREDITS_EXHAUSTED (402)`, `SARVAM_UPSTREAM_ERROR (502)`.
