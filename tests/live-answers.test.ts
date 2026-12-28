@@ -122,6 +122,14 @@ describe("Plans from Sarvam 105B", () => {
     expect(asked.map((a) => a.reasoning_effort)).toEqual(["none", "none"]);
   });
 
+  it("tells 105B who writes to whom, because now and then the message was the note itself, word for word", async () => {
+    answers = [{ body: answer(PLAN) }];
+    await plan();
+    const rules = asked[0]!.messages[0]!.content;
+    expect(rules).toContain('The note was written to you, not to them, so never copy it. In the draft, "I" is the person and "you" is whoever gets it.');
+    expect(rules).toContain('straight to the person as "you", except the draft: there "I" is the person and "you" is whoever gets it.');
+  });
+
   it("asks once more when the first answer is cut off", async () => {
     answers = [{ body: CUT_OFF }, { body: answer(PLAN) }];
     expect((await plan()).tasks).toHaveLength(2);

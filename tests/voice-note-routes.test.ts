@@ -140,6 +140,13 @@ describe("A message becomes words to say", () => {
     expect(await res.json()).toMatchObject({ leftOut: ["88214"] });
   });
 
+  it("says rupees after every amount, also when 105B leaves them out, because \"2,200 दो बार\" is heard as 2,202", async () => {
+    writes = ["नमस्ते, इनवॉइस 18,450 में पैक बी के 2,200 दो बार हैं।"];
+    const res = await write((await visit()).id, { language: "hi", speaks: "hi" });
+    expect(((await res.json()) as { words: string }).words).toBe("नमस्ते, इनवॉइस 18,450 रुपये में पैक बी के 2,200 रुपये दो बार हैं।");
+    expect((await notes()).at(-1)!.text).toContain("2,200 रुपये दो बार");
+  });
+
   it("doesn't translate it for somebody who speaks the language", async () => {
     writes = [HINDI];
     const res = await write((await visit()).id, { language: "hi", speaks: "hi" });
