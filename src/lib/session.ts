@@ -35,7 +35,8 @@ export async function readVerifiedSessionId(): Promise<string | null> {
   return verifyToken(store.get(SESSION_COOKIE_NAME)?.value);
 }
 
-export function attachSessionCookie(res: NextResponse, sessionId: string): NextResponse {
+export function attachSessionCookie<Body>(answer: NextResponse<Body> | Response, sessionId: string): NextResponse {
+  const res = answer instanceof NextResponse ? answer : new NextResponse(answer.body, answer);
   const signed = `${sessionId}.${signSessionId(sessionId)}`;
   res.cookies.set(SESSION_COOKIE_NAME, signed, {
     httpOnly: true,

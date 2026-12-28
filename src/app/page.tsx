@@ -5,7 +5,7 @@ import { AdaptationTrace } from "@/components/adaptive/AdaptationTrace";
 import { AppFooter } from "@/components/AppFooter";
 import { AppHeader } from "@/components/AppHeader";
 import { TomorrowToday } from "@/components/brand/TomorrowToday";
-import { IntakeComposer, type IntakeResult } from "@/components/intake/IntakeComposer";
+import { IntakeComposer } from "@/components/intake/IntakeComposer";
 import { SampleTag } from "@/components/tasks/SampleTag";
 import { TaskBoard } from "@/components/tasks/TaskBoard";
 import type { Workspace } from "@/components/tasks/types";
@@ -15,6 +15,7 @@ import type { SupportedLanguage } from "@/domain/languages";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { request } from "@/lib/api";
+import type { IntakeResult } from "@/lib/intakeEvents";
 
 export default function WorkspacePage() {
   const [data, setData] = useState<Workspace | null>(null);
@@ -42,17 +43,16 @@ export default function WorkspacePage() {
     void load().then((next) => next && setLanguage(next.uiPolicy.preferredLanguage));
   }, [load]);
 
-  async function handleCreated(result: IntakeResult) {
-    const next = await request<Workspace>("/api/workspace").catch(() => null);
+  function handleCreated(result: IntakeResult, next: Workspace) {
     setNewIds(new Set(result.tasks.map((t) => t.id)));
-    if (next) withTransition(() => setData(next));
+    withTransition(() => setData(next));
     const count = result.tasks.length;
     const outcome =
       count === 1
         ? "It's ready. The plan, the message and the practice call are waiting below."
         : `That was ${count} tasks in one, so KalNahi split them${result.links.length > 0 ? " and kept them linked" : ""}.`;
     const heard = result.transcribedText
-      ? next?.mockMode
+      ? next.mockMode
         ? ` The demo can't hear you, so it used a sample note: "${result.transcribedText}"`
         : ` KalNahi heard: "${result.transcribedText}"`
       : "";
@@ -98,7 +98,7 @@ export default function WorkspacePage() {
       <main>
         <section className="bg-board" aria-labelledby="promise">
           <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-7 px-4 py-8 sm:px-6 lg:grid-cols-[5fr_7fr] lg:items-center lg:py-10">
-            <div>
+            <div className="lg:self-start">
               <TomorrowToday language={language} direction="stack" className="hidden h-[16.5rem] w-full lg:block" />
               <TomorrowToday language={language} direction="row" className="h-24 w-full sm:h-32 lg:hidden" />
               <h1 id="promise" className="mt-6 text-2xl">
@@ -111,7 +111,6 @@ export default function WorkspacePage() {
             <IntakeComposer
               language={language}
               onLanguageChange={setLanguage}
-              mockMode={data?.mockMode ?? true}
               paused={data?.paused ?? null}
               onCreated={handleCreated}
             />

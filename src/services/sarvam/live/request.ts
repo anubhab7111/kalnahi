@@ -12,8 +12,8 @@ interface Options {
   own403?: boolean;
 }
 
-/** Every request to Sarvam goes through here, so that each refusal becomes words that people can act on. */
-async function ask<T>(path: string, init: RequestInit, options: Options, read: (res: Response) => Promise<T>): Promise<T> {
+/** Every request to Sarvam goes through here, so that each refusal becomes words that people can act on. The time limit covers `read`. */
+export async function sarvamRead<T>(path: string, init: RequestInit, options: Options, read: (res: Response) => Promise<T>): Promise<T> {
   const env = getEnv();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
@@ -58,10 +58,10 @@ async function ask<T>(path: string, init: RequestInit, options: Options, read: (
 }
 
 export function sarvamFetch<T>(path: string, init: RequestInit, options: Options = {}): Promise<T> {
-  return ask(path, init, options, (res) => res.json() as Promise<T>);
+  return sarvamRead(path, init, options, (res) => res.json() as Promise<T>);
 }
 
 /** The answer while it is still being made. The time limit is for the start; after that it may take as long as it needs. */
 export function sarvamStream(path: string, init: RequestInit, options: Options = {}): Promise<ReadableStream<Uint8Array> | null> {
-  return ask(path, init, options, async (res) => res.body);
+  return sarvamRead(path, init, options, async (res) => res.body);
 }

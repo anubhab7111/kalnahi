@@ -18,7 +18,7 @@ import { SampleTag } from "@/components/tasks/SampleTag";
 import { SecondOpinion, useSecondOpinion } from "@/components/tasks/SecondOpinion";
 import { SendTo, useCompanySearch } from "@/components/tasks/SendTo";
 import { StepList } from "@/components/tasks/StepList";
-import type { TaskDetail, TaskStep } from "@/components/tasks/types";
+import type { Draft, TaskDetail, TaskStep } from "@/components/tasks/types";
 import { button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { ProgressLine } from "@/components/ui/ProgressLine";
@@ -32,8 +32,10 @@ import { tellingStep } from "@/domain/reminder";
 import { isSample } from "@/domain/samples";
 import { useAdaptivePolicy, withTransition } from "@/hooks/useAdaptivePolicy";
 import { useCompanion } from "@/hooks/useCompanion";
-import { RequestError, postJson, request } from "@/lib/api";
+import { RequestError, postJson, request, requestEvents } from "@/lib/api";
 import { playAudioResponse, type SpokenLine } from "@/lib/audio";
+import { written } from "@/lib/events";
+import type { RewriteEvent } from "@/lib/rewriteEvents";
 import { cn, formatDue, formatInr, formatWhen, nowIso } from "@/lib/utils";
 
 type SectionId = "steps" | "document" | "message" | "more";
@@ -46,6 +48,7 @@ export default function TaskPage() {
   const [note, setNote] = useState<string | null>(null);
   const [diff, setDiff] = useState<AdaptationDiff | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rewriting, setRewriting] = useState("");
   const [tab, setTab] = useState<SectionId>("steps");
   const [unfolded, setUnfolded] = useState<ReadonlySet<SectionId>>(new Set());
   const sectionRefs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
@@ -95,7 +98,14 @@ export default function TaskPage() {
       setNote(err instanceof Error ? err.message : "That didn't work. Try again.");
     } finally {
       setBusy(false);
+      setRewriting("");
     }
+  }
+
+  /** The new version is on the page while 105B is still writing it. */
+  function rewrite(channel: Draft["channel"], language: SupportedLanguage) {
+    const ask = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel, language }) };
+    return requestEvents<RewriteEvent>(`/api/tasks/${taskId}/drafts`, ask, (event) => setRewriting((body) => written({ body }, event).body ?? ""));
   }
 
   function sendFeedback(signalType: "thumbs_up" | "thumbs_down" | "simpler_requested") {
@@ -254,6 +264,7 @@ export default function TaskPage() {
                   draft={draft}
                   taskTitle={task.title}
                   busy={busy}
+                  rewriting={rewriting}
                   contact={contact}
                   sample={isSample(task)}
                   voiceNote={{ taskId, speaks: weights.preferredLanguage }}
@@ -265,7 +276,7 @@ export default function TaskPage() {
                   }
                   onRewrite={(language: SupportedLanguage) =>
                     change(async () => {
-                      await postJson(`/api/tasks/${taskId}/drafts`, { channel: draft.channel, language });
+                      await rewrite(draft.channel, language);
                       return language === weights.preferredLanguage ? null : { reason: "You switched language, so new drafts, recaps and calls will use it." };
                     })
                   }
