@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeLink } from "@/domain/plainLanguage";
 import { createLiveSarvamAdapters } from "@/services/sarvam/live";
+import { documentLine } from "@/services/sarvam/ownWords";
+import type { ParsedDocumentResult } from "@/services/sarvam/types";
 
 /** What KalNahi does with Sarvam 105B's answers, good and bad. The answers are cut down from real ones. */
 
@@ -52,17 +54,28 @@ let asked: Chat[] = [];
 let answers: Array<{ status?: number; body: unknown }> = [];
 /** How sure Prism is that the person already turned to the company about a task. Null when it's down. */
 let contacted: (state: string) => number | null;
+/** Its scores for the questions that come before a plan. Null when it's down. */
+let judged: Record<string, number> | null;
+let judgedOn: string[] = [];
 
 beforeEach(() => {
   asked = [];
   answers = [];
   contacted = () => 0.02;
+  judged = null;
+  judgedOn = [];
   vi.stubEnv("SARVAM_API_KEY", "test-key");
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/v2/systemone")) {
-      const noul = contacted((JSON.parse(String(init.body)) as { state: string }).state);
+      const { state, questions } = JSON.parse(String(init.body)) as { state: string; questions: Record<string, unknown> };
+      if (!("contacted" in questions)) {
+        judgedOn.push(state);
+        const answers = Object.fromEntries(Object.entries(judged ?? {}).map(([name, noul]) => [name, { noul }]));
+        return new Response(JSON.stringify({ answers }), { status: judged ? 200 : 500 });
+      }
+      const noul = contacted(state);
       return new Response(JSON.stringify({ answers: { contacted: { noul } } }), { status: noul === null ? 500 : 200 });
     }
     asked.push(JSON.parse(String(init.body)) as Chat);
@@ -77,8 +90,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const plan = (text = "Amazon ka refund nahi aaya, aur Airtel ka bill zyada hai") =>
-  createLiveSarvamAdapters().llm.decomposeTasks({ text, language: "hinglish", documentContext: null, simplicityPref: 0.42 });
+const plan = (text = "Amazon ka refund nahi aaya, aur Airtel ka bill zyada hai", documentContext: ParsedDocumentResult | null = null) =>
+  createLiveSarvamAdapters().llm.decomposeTasks({ text, language: "hinglish", documentContext, simplicityPref: 0.42 });
 const rewrite = (currentMessage: string | null = "My refund is late.") =>
   createLiveSarvamAdapters().llm.generateDraft({
     taskTitle: "Get the Swiggy refund",
@@ -227,6 +240,129 @@ describe("Plans from Sarvam 105B", () => {
       answers = [{ body: answer({ subject: null, body: "வணக்கம்" }) }];
       await rewrite(null);
       expect(asked[0]?.messages[0]?.content).toMatch(NOTHING_ABOUT_CALLS);
+    });
+  });
+
+  describe("a message only where one is needed", () => {
+    const paper = (vendorName: string, plainSummary: string, redFlags: string[] = []): ParsedDocumentResult => ({
+      docType: "notice", vendorName, referenceId: null, amountInr: null, dueDate: null, extractedFields: {}, redFlags, plainSummary, rawTextPreview: "", ocrConfidence: 0.95,
+    });
+    const INDIGO = paper("IndiGo", "₹6,840 mein se ₹1,850 kaatkar ₹4,990 ka voucher diya hai.", ["₹1,850 ka deduction bina wajah ke hai."]);
+    const GAS = paper("Mahanagar Gas", "This is your gas bill of ₹864, to be paid by 5 January 2027.");
+    const planAbout = (doc: ParsedDocumentResult, note = "") => plan([note, documentLine(doc)].filter(Boolean).join("\n"), doc);
+    const step = (stepType: string, title = stepType) => ({ title, descriptionPlain: "", stepType });
+    const [refund, airtel] = PLAN.tasks;
+    const toldFirst = () => asked[0]?.messages.map((m) => m.content).join("\n") ?? "";
+    // The scores that Prism gave on 27 December 2026.
+    const THEY_OWE = { owes_something: 0.93, reason_to_write: 0.96, wants_to_write: 0.36, second_matter: 0.03 };
+    const ONLY_PAY = { owes_something: 0.03, reason_to_write: 0.02, wants_to_write: 0.11, second_matter: 0.02 };
+
+    // IndiGo kept ₹1,850 back, and one plan in four had no message to IndiGo.
+    it("asks for one when the company on a paper has to act, and writes it when 105B leaves it out", async () => {
+      judged = THEY_OWE;
+      const read = { ...refund, category: "notice_decoder", steps: [step("review_doc")], draft: null };
+      answers = [{ body: answer({ tasks: [read] }) }, { body: answer({ subject: null, body: "Please refund the full ₹6,840." }) }];
+      const { tasks } = await planAbout(INDIGO, "Is this right?");
+      expect(toldFirst()).toMatch(/has to do something about this document\. So the task has a step with the stepType send_draft/);
+      expect(tasks[0]?.draft?.body).toBe("Please refund the full ₹6,840.");
+      expect(tasks[0]?.steps.map((s) => s.stepType)).toEqual(["review_doc", "send_draft"]);
+    });
+
+    // "Please find attached my payment", to the gas company.
+    it("leaves it out when there is only something to pay, together with the step to send it", async () => {
+      judged = ONLY_PAY;
+      answers = [{ body: answer({ tasks: [{ ...refund, category: "general", steps: [step("review_doc"), step("send_draft"), step("reminder")] }] }) }];
+      const { tasks } = await planAbout(GAS);
+      expect(toldFirst()).toMatch(/Nobody else has to do anything/);
+      expect(tasks[0]).toMatchObject({ draft: null, steps: [{ stepType: "review_doc" }, { stepType: "reminder" }] });
+      expect(asked).toHaveLength(1);
+    });
+
+    it("does the same for a note without a paper", async () => {
+      judged = ONLY_PAY;
+      answers = [{ body: answer({ tasks: [{ ...refund, category: "refund_dispute", steps: [step("review_doc"), step("make_call")] }] }) }];
+      expect((await plan("Bijli ka bill ₹1,240 kal tak bharna hai")).tasks[0]?.draft).toBeNull();
+    });
+
+    // Without that step nobody can tick it off, and KalNahi never asks whether they answered.
+    it("adds the step to send it, in the person's language, when the plan has neither that nor a call", async () => {
+      const steps = async (...types: string[]) => {
+        answers = [{ body: answer({ tasks: [{ ...refund, steps: types.map((type) => step(type)) }] }) }];
+        return (await plan("Mera Amazon refund nahi aaya")).tasks[0]!.steps;
+      };
+      const added = await steps("review_doc", "review_doc", "reminder", "confirm_outcome");
+      expect(added.map((s) => s.stepType)).toEqual(["review_doc", "review_doc", "send_draft", "reminder", "confirm_outcome"]);
+      expect(added[2]).toEqual({ title: "Message bhejo", descriptionPlain: "Message taiyaar hai. Ek baar padh lo, phir bhej do.", stepType: "send_draft" });
+      expect((await steps("review_doc", "confirm_outcome", "reminder")).map((s) => s.stepType)).toEqual(["review_doc", "send_draft", "confirm_outcome", "reminder"]);
+      expect((await steps("review_doc")).map((s) => s.stepType)).toEqual(["review_doc", "send_draft"]);
+      expect((await steps("make_call")).map((s) => s.stepType)).toEqual(["make_call"]);
+      expect((await steps("send_draft", "reminder")).map((s) => s.stepType)).toEqual(["send_draft", "reminder"]);
+    });
+
+    it("keeps a plan that is nothing but a message", async () => {
+      judged = ONLY_PAY;
+      answers = [{ body: answer({ tasks: [{ ...refund, steps: [step("send_draft")] }] }) }];
+      expect((await planAbout(GAS)).tasks[0]).toMatchObject({ draft: { body: refund!.draft.body }, steps: [{ stepType: "send_draft" }] });
+      answers = [{ body: answer({ tasks: [{ ...refund, category: "general", steps: [step("send_draft")], draft: null }] }) }, { body: answer({ subject: null, body: "Hello, here it is." }) }];
+      expect((await planAbout(GAS)).tasks[0]?.draft?.body).toBe("Hello, here it is.");
+    });
+
+    it("keeps the message that somebody wants to write, even when nobody owes them anything", async () => {
+      judged = { ...ONLY_PAY, wants_to_write: 0.95 };
+      answers = [{ body: answer({ tasks: [{ ...refund, category: "general", steps: [step("send_draft")] }] }) }];
+      expect((await plan("Boss ko kal ki chhutti ke liye message karna hai")).tasks[0]?.draft?.body).toBe(refund!.draft.body);
+    });
+
+    it("leaves it to 105B when Prism isn't sure or doesn't answer", async () => {
+      for (const scores of [{ ...ONLY_PAY, wants_to_write: 0.38 }, { owes_something: 0.03 }, null]) {
+        judged = scores;
+        for (const draft of [refund!.draft, null]) {
+          answers = [{ body: answer({ tasks: [{ ...refund, category: "general", draft }] }) }];
+          asked = [];
+          expect((await planAbout(GAS, "Isko dekhna hai")).tasks[0]?.draft?.body, JSON.stringify(scores)).toBe(draft?.body);
+          expect(toldFirst()).not.toMatch(/has to do something about this document|Nobody else has to do anything/);
+        }
+      }
+    });
+
+    // The note was "Is this right?", and the plan had "Pay the electricity bill" as well.
+    it("makes one task of a paper when the note is only about that paper", async () => {
+      judged = THEY_OWE;
+      answers = [{ body: answer(PLAN) }];
+      const result = await planAbout(INDIGO, "Is this right?");
+      expect(toldFirst()).toMatch(/only about this document\. Make one task of it/);
+      expect(result.tasks.map((t) => t.title)).toEqual([refund!.title]);
+      expect(result.links).toEqual([]);
+    });
+
+    it("keeps the second matter when the note names one, and doesn't mix up whose message is needed", async () => {
+      judged = { ...THEY_OWE, second_matter: 0.97 };
+      answers = [{ body: answer(PLAN) }];
+      const result = await planAbout(GAS, "Isko pay karna hai. Aur Airtel ka bill zyada hai");
+      expect(result.tasks.map((t) => t.title)).toEqual([refund!.title, airtel!.title]);
+      expect(result.links).toHaveLength(1);
+      expect(toldFirst()).toMatch(/the first task is about it/);
+      expect(toldFirst()).not.toMatch(/has to do something about this document/);
+    });
+
+    it("shows Prism the person's own words and what the paper says", async () => {
+      answers = [{ body: answer(PLAN) }, { body: answer(PLAN) }, { body: answer(PLAN) }];
+      await planAbout(INDIGO, "Is this right?");
+      await planAbout(GAS);
+      await plan("Doodh laana hai");
+      expect(judgedOn).toEqual([
+        `Company or office: IndiGo | The person's note: Is this right? | The paper: ${INDIGO.plainSummary} | What stands out: ${INDIGO.redFlags[0]}`,
+        `Company or office: Mahanagar Gas | The paper: ${GAS.plainSummary}`,
+        "The person's note: Doodh laana hai",
+      ]);
+    });
+
+    it("doesn't take a wish or a second matter from a paper that came without a note", async () => {
+      judged = { ...ONLY_PAY, wants_to_write: 0.9, second_matter: 0.9 };
+      answers = [{ body: answer(PLAN) }];
+      const { tasks } = await planAbout(GAS);
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.draft).toBeNull();
     });
   });
 

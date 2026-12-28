@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import { PrismPlate } from "@/components/call/PrismPlate";
 import { IntakeComposer } from "@/components/intake/IntakeComposer";
 import { DocumentPanel } from "@/components/tasks/DocumentPanel";
+import { NextMove } from "@/components/tasks/NextMove";
 import { SecondOpinion } from "@/components/tasks/SecondOpinion";
-import type { TaskDocument } from "@/components/tasks/types";
+import type { TaskDocument, TaskStep } from "@/components/tasks/types";
+import type { ComputedUiPolicy } from "@/domain/policyEngine";
 
 /** What people read on the screen, where the words themselves matter. */
 
@@ -56,6 +58,26 @@ describe("The note box", () => {
     const html = box(null);
     expect(html).not.toContain("tomorrow");
     expect(startButton(html)).not.toMatch(/ disabled=""/);
+  });
+});
+
+describe("The step to do now", () => {
+  const nothing = () => undefined;
+  const buttons = (title: string, stepType: TaskStep["stepType"], hasDocument: boolean) => {
+    const steps = [{ id: "s_1", stepOrder: 1, title, descriptionPlain: "", stepType, isCompleted: 0, completedAt: null }];
+    const policy = { stepGranularity: "standard", autoAudioRecap: false } as ComputedUiPolicy;
+    const html = renderToStaticMarkup(createElement(NextMove, { taskId: "tsk_1", steps, memory: null, policy, hasDocument, onOpen: nothing, onDone: nothing, onReplayed: nothing, onSilent: nothing }));
+    return [...html.matchAll(/<(?:a|button)[^>]*>(.*?)<\/(?:a|button)>/gs)].map((m) => m[1]!.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'"));
+  };
+
+  // "Yes, that's right" was the only answer to "Pay the bill", and next to a bill there was none at all.
+  it("can be ticked off when it's something to do, such as paying a bill", () => {
+    expect(buttons("Pay the BESCOM bill", "review_doc", false)).toEqual(["I've done this"]);
+    expect(buttons("Pay ₹864 to Mahanagar Gas", "review_doc", true)).toEqual(["See what it says", "I've done this"]);
+  });
+
+  it("is ticked off after the sending when it's a message, not before", () => {
+    expect(buttons("Send the message", "send_draft", true)).toEqual(["Read the message"]);
   });
 });
 
