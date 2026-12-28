@@ -56,7 +56,7 @@ const WORDS: Record<SupportedLanguage, { crore: Many; lakh: Many; thousand: Many
 };
 /** Here a single thousand goes without the one: ஆயிரத்து 250. But "3 December, thousand 250" would be 3,250 for everybody who hears it. */
 const NO_ONE = new Set<SupportedLanguage>(["ta", "kn", "ml"]);
-const AFTER_A_NUMBER = /\d\s+(?:[\p{L}\p{M}]+\s+)?$/u;
+const AFTER_A_NUMBER = /\d\s+(?:[\p{L}\p{M}\u200c\u200d]+\s+)?$/u;
 
 const SIGN = String.raw`(?:₹|(?<![\p{L}\p{M}])(?:rs|inr|रु)\.?)\s?`;
 /** 18,450 and 1,05,000, but not "12,13 or 14 January". */

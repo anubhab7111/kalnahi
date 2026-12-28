@@ -151,16 +151,19 @@ export function partToSay(message: string, referenceId: string | null): { words:
   return { words, leftOut: [...leftOut].sort((a, b) => message.indexOf(a) - message.indexOf(b)) };
 }
 
+const DIGITS = /\d+(?:[.:]\d+)*/g;
 /** 11:30 and 11.30 are the same, and so are 02 and 2, or 11:00 and 11. */
 const numbersIn = (text: string) =>
-  (plainDigits(text).match(/\d+(?:[.:]\d+)*/g) ?? []).map((n) => n.replace(/\./g, ":").replace(/(?::00)+$/, "").replace(/^0+(?=\d)/, ""));
+  (plainDigits(text).match(DIGITS) ?? []).map((n) => n.replace(/\./g, ":").replace(/(?::00)+$/, "").replace(/^0+(?=\d)/, ""));
 
 /**
  * Whether every number in the note comes from the message. The person may not be able to read the note, and 105B once made
  * "10:30" out of "10-11:30 AM". People also say 45 thousand and 1.5 lakh, or write seven days.
  */
 export function numbersAreFrom(note: string, message: string): boolean {
-  const real = new Set([...numbersIn(message), ...valuesIn(message).map(String)]);
+  // Without the digits first, or "10:30" would also be a 10 and a 30.
+  const inWords = valuesIn(plainDigits(message).replace(DIGITS, " ")).filter((n) => n < 100);
+  const real = new Set([...numbersIn(message), ...[...amountsIn(message), ...inWords].map(String)]);
   return numbersIn(note).every((n) => real.has(n) || [1e3, 1e5, 1e7].some((many) => real.has(String(Math.round(Number(n.replace(":", ".")) * many)))));
 }
 
@@ -249,11 +252,11 @@ export function saysTheNote(heard: string, note: string, language: SupportedLang
 
 /**
  * Whether the last word that was heard is also the last one of the note. Now and then a copied voice goes on for a moment, as in
- * "by 5 January. Tori." In 127 real notes the last three letters gave that away, and there was no false alarm.
+ * "by 5 January. Tori." The last three letters gave that away, with no false alarm among 126 others.
  */
 export const endsLike = (heard: string, note: string) => lettersOf(note).replaceAll(" ", "").slice(-24).includes(lettersOf(heard).split(" ").at(-1)!.slice(-3));
 
-/** Whether every amount was heard. In all tests Saaras wrote them as digits, 21 amounts in ten languages. */
+/** Whether every amount was heard. Saaras mostly writes digits. Words can only be read here if they are English. */
 export function namesEveryAmount(heard: string, note: string): boolean {
   const there = new Set(amountsIn(heard));
   return amountsIn(note).every((amount) => there.has(amount));

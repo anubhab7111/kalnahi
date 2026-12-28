@@ -131,14 +131,14 @@ export const voiceNote: SarvamAdapterSuite["voiceNote"] = {
         "Does the speaker want the listener to do something risky with a phone or an account: open a link, install an app, show the screen, scan a code, approve a request, buy gift cards, or tell them a code, a number they got by message, a password or bank details? It doesn't count if the listener should call, write, reply, check something, or send a document or a person.",
     }),
 
-  async hear({ sound, language }) {
+  async hear({ sound, language, inEnglish }) {
     const heard = await Promise.all(
       inPieces(sound).map(async (piece) => {
         const form = new FormData();
         form.append("file", new Blob(piece, { type: sound.mimeType }), sound.mimeType === "audio/wav" ? "voice.wav" : "note.mp3");
         form.append("model", "saaras:v4");
         form.append("language_code", LANGUAGE_TO_BCP47[language]);
-        form.append("mode", language === "hinglish" ? "translit" : "transcribe");
+        form.append("mode", inEnglish ? "translate" : language === "hinglish" ? "translit" : "transcribe");
         return ((await sarvamFetch<{ transcript?: string }>("/speech-to-text", { method: "POST", body: form })).transcript ?? "").trim();
       })
     );

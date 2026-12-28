@@ -55,8 +55,12 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       const sound = await voiceNote.say({ words, language, voice });
       // A copied voice now and then says something else, and the person may not know the language.
       const heard = await voiceNote.hear({ sound, language });
-      // If an amount is missing twice, but nothing is wrong, Saaras has written it as a word. The same goes for the last word.
-      if (saysTheNote(heard, note.text, language) && (attempt === 2 || (namesEveryAmount(heard, note.text) && endsLike(heard, note.text)))) {
+      // Now and then Saaras writes an amount in words, and only in English can KalNahi read them.
+      const right =
+        saysTheNote(heard, note.text, language) &&
+        (namesEveryAmount(heard, note.text) || namesEveryAmount(await voiceNote.hear({ sound, language, inEnglish: true }), note.text));
+      // A stray sound at the end does no harm, and people listen to the note before they send it.
+      if (right && (attempt === 2 || endsLike(heard, note.text))) {
         return new Response(sound.bytes, { headers: { "Content-Type": sound.mimeType, "Cache-Control": "no-store" } });
       }
       logger.warn("voice_note_says_something_else", { attempt, language });

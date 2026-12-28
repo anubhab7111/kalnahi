@@ -244,8 +244,8 @@ export interface SarvamAdapterSuite {
     spell(input: { words: string; language: SupportedLanguage }): Promise<{ words: string; language: SupportedLanguage }>;
     /** How sure Prism is that it does what scams do. NaN when it doesn't answer. */
     judge(words: string): Promise<NoteRisk>;
-    /** What Saaras hears, in the letters that KalNahi writes: Hinglish in Latin ones. */
-    hear(input: { sound: Sound; language: SupportedLanguage }): Promise<string>;
+    /** What Saaras hears, in the letters that KalNahi writes: Hinglish in Latin ones. Or what it means in English. */
+    hear(input: { sound: Sound; language: SupportedLanguage; inEnglish?: boolean }): Promise<string>;
     /** Says the words in the voice of a recording. Nothing is saved: Sarvam gets the recording with the words. */
     say(input: { words: string; language: SupportedLanguage; voice: Sound }): Promise<Sound>;
   };

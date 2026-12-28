@@ -382,7 +382,6 @@ describe("A recording becomes the note", () => {
     it.each([
       ["another amount", NOTE_KN.replace("2,200", "22,000")],
       ["everything but that it's made by AI", NOTE_KN.replace(OPENING.kn, "")],
-      ["everything but the amount", NOTE_KN.replace("₹2,200 ", "")],
       ["one word too many at the end", `${NOTE_KN} ಟೋರಿ.`],
     ])("and makes it again if it says %s", async (_wrong, heard) => {
       const id = await noteToSay();
@@ -391,12 +390,39 @@ describe("A recording becomes the note", () => {
       expect(times()).toBe(2);
     });
 
-    // Saaras has written every amount as digits so far. Nobody should be stuck if it writes one in words.
-    it("but takes it the second time when only the digits are missing", async () => {
-      const id = await noteToSay();
-      hears = [PERMISSION.en, NOTE_KN.replace("₹2,200", "ಎರಡು ಸಾವಿರದ ಇನ್ನೂರು ರೂಪಾಯಿ")];
-      expect((await send(id)).status).toBe(200);
-      expect(times()).toBe(2);
+    // Now and then Saaras writes an amount in words. In English KalNahi can read those, too.
+    describe("and asks for the amounts in English when one is missing", () => {
+      const inWords = NOTE_KN.replace("₹2,200", "ಎರಡು ಸಾವಿರದ ಇನ್ನೂರು ರೂಪಾಯಿ");
+      const modes = () => requests("/speech-to-text").map((a) => field(a, "mode"));
+
+      it.each(["Hello, two thousand two hundred rupees is there twice. Please correct it.", "Hello, ₹2200 is there twice."])("and takes the note if they are right: %s", async (english) => {
+        const id = await noteToSay();
+        hears = [PERMISSION.en, inWords, english];
+        expect((await send(id)).status).toBe(200);
+        expect(times()).toBe(1);
+        expect(modes()).toEqual(["transcribe", "transcribe", "translate"]);
+      });
+
+      it.each(["Hello, three thousand two hundred rupees is there twice.", "Hello, it is there twice. Please correct it.", ""])("and makes it again if they aren't: %s", async (english) => {
+        const id = await noteToSay();
+        hears = [PERMISSION.en, inWords, english, NOTE_KN];
+        expect((await send(id)).status).toBe(200);
+        expect(times()).toBe(2);
+      });
+
+      it("and gives none if they are wrong twice", async () => {
+        const id = await noteToSay();
+        hears = [PERMISSION.en, inWords, "Hello, three thousand two hundred rupees is there twice.", inWords, "Hello, it is there twice."];
+        expect((await send(id)).status).toBe(422);
+        expect(times()).toBe(2);
+      });
+
+      it("but not if the note says something else anyway", async () => {
+        const id = await noteToSay();
+        hears = [PERMISSION.en, NOTE_KN.replace("2,200", "22,000"), NOTE_KN];
+        expect((await send(id)).status).toBe(200);
+        expect(modes()).toEqual(["transcribe", "transcribe", "transcribe"]);
+      });
     });
 
     it("and takes it the second time when it ends the same way again", async () => {

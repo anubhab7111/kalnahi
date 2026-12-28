@@ -114,6 +114,12 @@ describe("The numbers in a note that somebody may not be able to read", () => {
     expect(numbersAreFrom("2 दिन में 5,250 रुपये लौटा दीजिए।", words)).toBe(false);
     expect(numbersAreFrom("7 दिन में 5,000 रुपये लौटा दीजिए।", words)).toBe(false);
   });
+
+  it.each(["Call me at 10:30 AM within seven days.", "Call me at 10.30 AM within seven days."])("may not be half of a time: %s", (message) => {
+    expect(numbersAreFrom("7 दिन में सुबह 10:30 बजे", message)).toBe(true);
+    expect(numbersAreFrom("7 दिन में सुबह 10 बजे", message)).toBe(false);
+    expect(numbersAreFrom("30 दिन में", message)).toBe(false);
+  });
 });
 
 describe("What is never said in a copied voice, whatever the models think", () => {
