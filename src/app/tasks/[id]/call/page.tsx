@@ -183,6 +183,8 @@ export default function CallPage() {
               language={call.language}
               otherSide={otherSide}
               waitingFor={call.phase === "connecting" ? "agent" : working ? (call.phase === "thinking" ? "agent" : "rep") : null}
+              hearing={call.hearing}
+              repLanguage={call.repLanguage}
               heldTurnId={call.heldTurnId}
               onReplay={call.replay}
             />

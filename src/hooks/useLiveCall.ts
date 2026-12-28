@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FirewallAction, FirewallRiskCategory, PrismScores } from "@/domain/firewall";
+import type { PrismScores } from "@/domain/firewall";
 import type { SupportedLanguage } from "@/domain/languages";
 import type { ComputedUiPolicy } from "@/domain/policyEngine";
-import { postJson, request } from "@/lib/api";
+import { postJson, requestEvents } from "@/lib/api";
 import { playAudioResponse, stopAudio, type SpokenLine } from "@/lib/audio";
+import { written } from "@/lib/events";
+import type { TurnEvent, TurnRecord, Verdict } from "@/lib/turnEvents";
 import type { VoiceClip } from "./useRecorder";
 
 export type CallPhase =
@@ -21,15 +23,7 @@ export type CallPhase =
 export type RepMode = "ai_rep_sim" | "human_mic";
 export type Decision = "BLOCK_AND_DEFLECT" | "TAKE_OVER" | "APPROVE_ONCE";
 
-interface TurnRecord {
-  id: string;
-  speaker: "agent" | "rep" | "system";
-  originalText: string;
-  firewallStatus: "SAFE" | "CONFIRM" | "BLOCKED";
-  /** On a relayed call: their line in the person's language, or what they heard KalNahi say. */
-  translatedText?: string | null;
-  repLanguage?: SupportedLanguage;
-}
+export type { Verdict };
 
 export interface CallTurn extends TurnRecord {
   /** KalNahi's voice for this line, so that it can be played again. */
@@ -38,30 +32,12 @@ export interface CallTurn extends TurnRecord {
   latencyMs?: number;
 }
 
-export interface Verdict {
-  eventId: string | null;
-  action: FirewallAction;
-  primaryCategory: FirewallRiskCategory;
-  probability: number;
-  thresholdUsed: number;
-  reason: string;
-  scores: PrismScores;
-}
-
 interface StartResponse {
   callId: string;
   language: SupportedLanguage;
   openingTurn: TurnRecord;
   voice: SpokenLine | null;
   uiPolicy: ComputedUiPolicy;
-  mockMode: boolean;
-}
-
-interface TurnResponse {
-  repTurn: TurnRecord;
-  agentTurn: TurnRecord | null;
-  voice: SpokenLine | null;
-  firewall: Verdict;
   mockMode: boolean;
 }
 
@@ -100,6 +76,8 @@ export function useLiveCall(taskId: string) {
   const [mode, setMode] = useState<RepMode>("ai_rep_sim");
   const [policy, setPolicy] = useState<ComputedUiPolicy | null>(null);
   const [turns, setTurns] = useState<CallTurn[]>([]);
+  /** The other side's words while they are still being said. */
+  const [hearing, setHearing] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [pending, setPending] = useState<Verdict | null>(null);
   const [learned, setLearned] = useState<string | null>(null);
@@ -166,16 +144,6 @@ export function useLiveCall(taskId: string) {
     return stopAudio;
   }, [start]);
 
-  // One request covers listening, the Prism check and the reply, so the first two stages are paced by time.
-  useEffect(() => {
-    if (working !== "listening" && working !== "checking") return;
-    const timer = setTimeout(
-      () => setWorking((w) => (w === "listening" ? "checking" : w === "checking" ? "thinking" : w)),
-      working === "listening" ? 350 : 600
-    );
-    return () => clearTimeout(timer);
-  }, [working]);
-
   /** The other side says something: simulated, typed, or spoken into the microphone. */
   async function repSpeaks(input: { simulate: true } | { text: string } | { clip: VoiceClip }) {
     if (!callId || working || pending || outcome) return false;
@@ -185,27 +153,39 @@ export function useLiveCall(taskId: string) {
     setWorking("listening");
     const sentAt = performance.now();
     try {
-      const url = `/api/calls/${callId}/turn`;
-      let turn: TurnResponse;
+      let body: BodyInit;
       if ("clip" in input) {
         const form = new FormData();
         form.append("audio", input.clip.blob, input.clip.fileName);
         form.append("repLanguage", repLanguage);
-        turn = await request<TurnResponse>(url, { method: "POST", body: form });
+        body = form;
       } else {
-        turn = await postJson<TurnResponse>(url, {
-          ...("text" in input ? { repText: input.text } : { autoSimulateRep: true }),
-          repLanguage,
-        });
+        body = JSON.stringify({ ...("text" in input ? { repText: input.text } : { autoSimulateRep: true }), repLanguage });
       }
+      const headers: HeadersInit = "clip" in input ? {} : { "Content-Type": "application/json" };
 
+      // Their line and Prism's verdict are on the screen before KalNahi has thought of an answer.
+      let shown = false;
+      const hear = (theirs: Pick<Extract<TurnEvent, { type: "verdict" }>, "repTurn" | "firewall">) => {
+        if (shown) return;
+        shown = true;
+        setHearing("");
+        setTurns((prev) => [...prev, theirs.repTurn]);
+        setVerdict(theirs.firewall);
+      };
+      const turn = await requestEvents<TurnEvent>(`/api/calls/${callId}/turn`, { method: "POST", headers, body }, (event) => {
+        if (event.type === "write") setHearing((rep) => written({ rep }, event).rep ?? "");
+        else if (event.type === "stage") setWorking(event.stage);
+        else hear(event);
+      });
+
+      hear(turn);
       const reply = turn.agentTurn && {
         ...turn.agentTurn,
         voice: turn.voice ?? undefined,
         latencyMs: performance.now() - sentAt,
       };
-      setTurns((prev) => [...prev, turn.repTurn, ...(reply ? [reply] : [])]);
-      setVerdict(turn.firewall);
+      if (reply) setTurns((prev) => [...prev, reply]);
       setScripted(turn.mockMode);
       setPending(turn.firewall.action !== "ALLOW" && turn.firewall.eventId ? turn.firewall : null);
       if (reply && turn.voice) void speak(reply.id, turn.voice);
@@ -214,6 +194,7 @@ export function useLiveCall(taskId: string) {
       setError(messageOf(err, "That line didn't go through. Try again."));
       return false;
     } finally {
+      setHearing("");
       setWorking(null);
     }
   }
@@ -272,6 +253,7 @@ export function useLiveCall(taskId: string) {
     setMode,
     policy,
     turns,
+    hearing,
     scores: verdict?.scores ?? CALM,
     verdict,
     pending,
