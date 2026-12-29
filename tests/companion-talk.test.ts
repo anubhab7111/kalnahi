@@ -150,7 +150,7 @@ describe("What somebody says on the line", () => {
     await press();
     VoiceServer.line.says("भेज दिया क्या?", 2);
     expect(state.talking).toBe(true);
-    await wait(2.1);
+    await wait(3);
     expect(state.talking).toBe(false);
     VoiceServer.line.says("भेज दिया क्या?", 2);
     VoiceServer.line.drop();
@@ -190,7 +190,7 @@ describe("What somebody says on the line", () => {
     expect(judged()).toHaveLength(2);
     expect(lineIsOpen()).toBe(true);
     VoiceServer.line.says("बहुत बढ़िया! नमस्ते।", 2);
-    await wait(4);
+    await wait(8);
     expect(lineIsOpen()).toBe(false);
     // The line is closed because all is done, and not because something went wrong.
     expect(state).toMatchObject({ outcome: "done", note: null });
@@ -212,17 +212,45 @@ describe("What somebody says on the line", () => {
     means = () => meaning("later");
     await press();
     await says("कल करते हैं।");
-    VoiceServer.line.says("बस एक मिनट पढ़ लें?");
+    VoiceServer.line.says("बस एक मिनट पढ़ लें?", 3);
     await wait(4);
     expect(lineIsOpen()).toBe(true);
     await says("नहीं, कल।");
-    VoiceServer.line.says("कोई बात नहीं। नमस्ते।");
-    await wait(4);
+    VoiceServer.line.says("कोई बात नहीं। नमस्ते।", 2);
+    await wait(8);
     expect(lineIsOpen()).toBe(false);
     expect(events).not.toContain("put off");
     expect(state).toMatchObject({ line: "buttons", waits: true, outcome: null });
     companion.open();
     expect(state).toMatchObject({ waits: false, opened: true });
+  });
+
+  // With the real voice, one "nahi yaar, aaj nahi, kal karte hain" counted as three, and the line closed on KalNahi's offer.
+  it("is one no, even if it comes in three pieces", async () => {
+    means = () => meaning("later");
+    await press();
+    await says("नहीं यार।");
+    VoiceServer.line.says("कोई बात नहीं। बस एक मिनट", 0.5);
+    await says("नहीं यार, आज नहीं।");
+    await says("नहीं यार, आज नहीं, कल करते हैं।");
+    VoiceServer.line.says("बस एक मिनट पढ़ लें?", 4);
+    await wait(20);
+    expect(state).toMatchObject({ line: "live", waits: false });
+    await says("नहीं, कल।");
+    expect(state.waits).toBe(true);
+  });
+
+  it("isn't a no if they change their mind before it is over", async () => {
+    means = (said) => meaning(said.includes("खोल") ? "go_on" : "later");
+    await press();
+    await says("नहीं।");
+    await says("नहीं, अच्छा, खोल दो।");
+    expect(state.opened).toBe(true);
+    VoiceServer.line.says("अपनी screen पर देखिए।", 3);
+    await wait(4);
+    await says("आज नहीं।");
+    await wait(20);
+    expect(state).toMatchObject({ line: "live", waits: false });
   });
 
   it("loses its long numbers before it is shown or sent anywhere", async () => {
@@ -241,6 +269,8 @@ describe("What somebody says on the line", () => {
     };
     await press();
     await says("कल।");
+    VoiceServer.line.says("बस एक मिनट पढ़ लें?", 3);
+    await wait(3);
     await says("कल।");
     await says("नहीं, अभी खोलो।");
     await wait(5);

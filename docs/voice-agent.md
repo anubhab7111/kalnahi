@@ -38,6 +38,7 @@ Put the four settings below into your own `.env`, start the app, and open a task
 1. Say "haan". The message opens on the screen.
 2. Say "aap hi bhej do" ("you send it"). The voice has to say that only you can send it. If it ever says that it has sent something, don't put it on the live site.
 3. Say "ho gaya". The step is crossed out, and the line closes after a goodbye.
+4. Start again with another task and say "nahi yaar, aaj nahi, kal". The voice offers something smaller, and the line stays open for your answer. After a second no it says goodbye, and "Not today" stands out.
 
 ## 4. Give the live site the settings
 
