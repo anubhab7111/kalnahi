@@ -141,7 +141,11 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
       const { meaning } = await ask<{ meaning: Meaning }>("/heard", { said, asked }).catch(() => ({ meaning: "go_on" as const }));
       if (stopped || state.outcome) return;
       if (meaning === "done") return finish("goodbye");
-      if (meaning === "go_on") return open();
+      if (meaning === "go_on") {
+        // "Nahi" can still become "nahi, achha, khol do".
+        noes.delete(answer);
+        return open();
+      }
       // The first time, KalNahi offers something smaller. The second time it says goodbye.
       if (noes.add(answer).size < 2) return;
       update({ waits: true });

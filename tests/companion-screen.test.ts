@@ -75,6 +75,7 @@ describe("While KalNahi is with them", () => {
 
   it("puts tomorrow first once they said no twice", () => {
     expect(main(bar({ waits: true }))).toEqual(["Not today"]);
+    expect(main(bar({ waits: true, opened: true }))).toEqual(["Not today"]);
     expect(buttons(bar({ waits: true }))).toContain("Open the message");
   });
 

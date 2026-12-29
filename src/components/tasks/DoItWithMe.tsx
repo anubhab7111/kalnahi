@@ -95,7 +95,7 @@ export function CompanionBar({ state, title, opens, toSend, companion }: Compani
             !opening && (
               <div className="flex flex-wrap gap-3 max-sm:[&>button]:px-4">
                 {opened ? (
-                  <button type="button" onClick={() => void companion.done()} className={button("onStop", "lg")}>
+                  <button type="button" onClick={() => void companion.done()} className={button(waits ? "onPlate" : "onStop", "lg")}>
                     <Check className="size-5" aria-hidden="true" />
                     {toSend ? "I've sent it" : "I've read it"}
                   </button>

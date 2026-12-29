@@ -32,9 +32,9 @@ const HEADSET_MS = 800;
  * 0.021, and half of the voice was above 0.15.
  */
 const VOICE = 0.022;
-/** The voice pauses for up to 0.6 seconds between two sentences, and now and then the next one is late by a second or two. */
+/** The voice pauses for up to 0.6 seconds between two sentences. Once, the next one was 4.4 seconds late. */
 const SENTENCE_MS = 600;
-const FINISHED_MS = 3000;
+const FINISHED_MS = 5000;
 /** Whoever has heard this much of the agent's voice is answering that, and not going on with what they said before. */
 const ANSWERED_MS = 2000;
 
@@ -48,7 +48,6 @@ interface FromServer {
 }
 
 const loudness = (sound: Float32Array) => Math.sqrt(sound.reduce((sum, v) => sum + v * v, 0) / sound.length);
-const letters = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}]/gu, "").toLowerCase();
 
 /** Joins the line at Sarvam, and passes on sound and words. From here on the sound belongs to the line, which closes it. */
 export function openLine({ address, hello }: LiveLine, sound: LineSound, on: LineEvents): VoiceLine {
@@ -58,9 +57,8 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
   let answer: "nothing" | "words" | "voice" = "nothing";
   /** When the agent's voice can last be heard. That may be a moment from now. */
   let lastVoice = 0;
-  /** The person's last words, and how much of the agent's voice they have heard since. */
-  let lastWords = "";
-  let voiceMs = 0;
+  /** How much of the agent's voice the person has heard since they last said something. Their first words are always new. */
+  let voiceMs = Infinity;
   /** The agent has hung up, and the rest of its goodbye is still to be heard. */
   let ending = false;
   let goodbye: ReturnType<typeof setInterval> | undefined;
@@ -131,9 +129,8 @@ export function openLine({ address, hello }: LiveLine, sound: LineSound, on: Lin
         const text = message.content?.trim();
         if (!text) break;
         if (message.role === "user") {
-          const goesOn = lastWords !== "" && voiceMs < ANSWERED_MS && letters(text).startsWith(lastWords);
+          const goesOn = voiceMs < ANSWERED_MS;
           answer = "nothing";
-          lastWords = letters(text);
           voiceMs = 0;
           on.heard(text, goesOn);
         } else {

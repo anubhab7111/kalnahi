@@ -190,7 +190,7 @@ describe("What somebody says on the line", () => {
     expect(judged()).toHaveLength(2);
     expect(lineIsOpen()).toBe(true);
     VoiceServer.line.says("बहुत बढ़िया! नमस्ते।", 2);
-    await wait(6);
+    await wait(8);
     expect(lineIsOpen()).toBe(false);
     // The line is closed because all is done, and not because something went wrong.
     expect(state).toMatchObject({ outcome: "done", note: null });
@@ -212,12 +212,12 @@ describe("What somebody says on the line", () => {
     means = () => meaning("later");
     await press();
     await says("कल करते हैं।");
-    VoiceServer.line.says("बस एक मिनट पढ़ लें?");
+    VoiceServer.line.says("बस एक मिनट पढ़ लें?", 3);
     await wait(4);
     expect(lineIsOpen()).toBe(true);
     await says("नहीं, कल।");
-    VoiceServer.line.says("कोई बात नहीं। नमस्ते।");
-    await wait(6);
+    VoiceServer.line.says("कोई बात नहीं। नमस्ते।", 2);
+    await wait(8);
     expect(lineIsOpen()).toBe(false);
     expect(events).not.toContain("put off");
     expect(state).toMatchObject({ line: "buttons", waits: true, outcome: null });
@@ -240,6 +240,19 @@ describe("What somebody says on the line", () => {
     expect(state.waits).toBe(true);
   });
 
+  it("isn't a no if they change their mind before it is over", async () => {
+    means = (said) => meaning(said.includes("खोल") ? "go_on" : "later");
+    await press();
+    await says("नहीं।");
+    await says("नहीं, अच्छा, खोल दो।");
+    expect(state.opened).toBe(true);
+    VoiceServer.line.says("अपनी screen पर देखिए।", 3);
+    await wait(4);
+    await says("आज नहीं।");
+    await wait(20);
+    expect(state).toMatchObject({ line: "live", waits: false });
+  });
+
   it("loses its long numbers before it is shown or sent anywhere", async () => {
     await press();
     VoiceServer.line.says("Aapka number 9876543210 hai?");
@@ -256,6 +269,8 @@ describe("What somebody says on the line", () => {
     };
     await press();
     await says("कल।");
+    VoiceServer.line.says("बस एक मिनट पढ़ लें?", 3);
+    await wait(3);
     await says("कल।");
     await says("नहीं, अभी खोलो।");
     await wait(5);

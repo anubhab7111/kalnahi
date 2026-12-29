@@ -153,12 +153,14 @@ describe("An answer with pauses in it", () => {
     expect(goesOn).toEqual([]);
   });
 
-  it("doesn't go on with other words", async () => {
+  // This is what a real "sari, thirandhu vidunga" became.
+  it("is one answer, even if Sarvam writes its beginning in other letters the second time", async () => {
     open();
     await wait(1);
-    VoiceServer.line.hears("कल करते हैं।");
-    VoiceServer.line.hears("अच्छा, खोल दो।");
-    expect(goesOn).toEqual([]);
+    VoiceServer.line.hears("சரி.");
+    await wait(1.1);
+    VoiceServer.line.hears("Sari, Tiranga.");
+    expect(goesOn).toEqual(["Sari, Tiranga."]);
   });
 });
 
@@ -188,14 +190,14 @@ describe("The end of a live line", () => {
     VoiceServer.line.tell({ type: "server.event.transcription", role: "bot", content: "बहुत बढ़िया! नमस्ते।" });
     await wait(1);
     expect(closed()).toEqual(STILL_OPEN);
-    VoiceServer.line.voice(4);
-    await wait(4);
-    // Between two of its sentences the voice can be late by a second or two.
-    await VoiceServer.line.noise(2);
+    VoiceServer.line.voice(1);
+    await wait(1);
+    // The real voice once stopped for that long in the middle of what it said.
+    await VoiceServer.line.noise(4.4);
     VoiceServer.line.voice(1);
     await wait(1);
     expect(closed()).toEqual(STILL_OPEN);
-    await VoiceServer.line.noise(4);
+    await VoiceServer.line.noise(5.5);
     expect(closed()).toEqual(CLOSED);
   });
 
@@ -225,7 +227,7 @@ describe("The end of a live line", () => {
     await wait(3);
     expect(closed()).toEqual(STILL_OPEN);
     VoiceServer.line.says("नमस्ते।", 1);
-    await wait(5);
+    await wait(7);
     expect(closed()).toEqual(CLOSED);
   });
 
