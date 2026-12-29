@@ -7,7 +7,8 @@ type Message = { type: string } & Record<string, unknown>;
 /**
  * Sarvam's side of a live line, in place of the browser's WebSocket. It does what the real one did in our recorded
  * conversations: it answers the hello with the variables that the agent has in the dashboard, and only starts to talk
- * once it hears something. When the agent says a line, its words come first and its voice after them.
+ * once it hears something. When the agent says a line, its words come first and its voice after them. While it is quiet,
+ * a faint noise goes on, and an answer with a pause in it comes in pieces: "नहीं यार।", then "नहीं यार, आज नहीं।"
  */
 export class VoiceServer {
   static readonly CONNECTING = 0;
@@ -71,9 +72,19 @@ export class VoiceServer {
   }
   /** Sound may come faster than it plays, so here all of it comes at once. */
   voice(seconds: number) {
-    for (let i = 0; i < seconds * 10; i++) this.tell({ type: "server.media.audio_chunk", status: "pending", audio_base64: toBase64(new Float32Array(1600)) });
+    for (let i = 0; i < seconds * 10; i++) this.piece(0.1);
   }
-  /** The connection breaks. */
+  /** The agent is quiet, and time passes. Its background noise comes as fast as it plays. */
+  async noise(seconds: number) {
+    for (let i = 0; i < seconds * 10; i++) {
+      this.piece(0.015);
+      await wait(0.1);
+    }
+  }
+  private piece(loudness: number) {
+    this.tell({ type: "server.media.audio_chunk", status: "pending", audio_base64: toBase64(new Float32Array(1600).fill(loudness)) });
+  }
+  /** The connection breaks, or the server closes it. */
   drop() {
     this.readyState = VoiceServer.CLOSED;
     this.onclose?.();

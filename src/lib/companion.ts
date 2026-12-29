@@ -77,8 +77,9 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
   let line: VoiceLine | null = null;
   let replies: CompanionStart["replies"] = null;
   let stopped = false;
-  /** How often they said that they would rather wait. */
-  let noes = 0;
+  let answers = 0;
+  /** The answers that meant that they would rather wait, by their number. */
+  const noes = new Set<number>();
   /** Answers count in the order in which they were given, however long each takes to judge. */
   let judged = Promise.resolve();
 
@@ -130,9 +131,10 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
     update({ line: "buttons", talking: false, ...(state.outcome ? {} : { note: CLOSED }) });
   }
 
-  function hear(words: string) {
+  function hear(words: string, goesOn: boolean) {
     const said = hideNumbers(words);
     const asked = state.said ?? "";
+    const answer = goesOn ? answers : ++answers;
     update({ heard: said });
     judged = judged.then(async () => {
       if (stopped || state.outcome) return;
@@ -141,7 +143,7 @@ export function createCompanion({ taskId, stepId, demo, page, onChange, openSoun
       if (meaning === "done") return finish("goodbye");
       if (meaning === "go_on") return open();
       // The first time, KalNahi offers something smaller. The second time it says goodbye.
-      if (++noes < 2) return;
+      if (noes.add(answer).size < 2) return;
       update({ waits: true });
       line?.hangUp("goodbye");
     });

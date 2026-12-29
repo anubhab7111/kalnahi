@@ -8,13 +8,18 @@ const HELLO = { type: "client.action.interaction_start", agent_variables: { brie
 let sound: QuietSound;
 let line: VoiceLine;
 let heard: string[];
+/** The words that belong to the answer before them. */
+let goesOn: string[];
 let said: string[];
 let over: number;
 let talking: boolean[];
 
 function open() {
   line = openLine({ address: "wss://sarvam.test/line?user_identifier=kalnahi-1", hello: HELLO }, sound, {
-    heard: (text) => heard.push(text),
+    heard(text, sameAnswer) {
+      heard.push(text);
+      if (sameAnswer) goesOn.push(text);
+    },
     said: (text) => said.push(text),
     talking: (now) => talking.push(now),
     over: () => over++,
@@ -31,6 +36,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   sound = new QuietSound();
   heard = [];
+  goesOn = [];
   said = [];
   over = 0;
   talking = [];
@@ -84,11 +90,33 @@ describe("A live line", () => {
     VoiceServer.line.says("अपनी screen पर देखिए।", 2);
     await wait(1.9);
     expect(talking).toEqual([true]);
-    await wait(0.2);
+    await wait(0.7);
     expect(talking).toEqual([true, false]);
     VoiceServer.line.says("पढ़ कर बताइए।", 3);
     VoiceServer.line.tell({ type: "server.event.user_interrupt" });
     expect(talking).toEqual([true, false, true, false]);
+  });
+
+  it("doesn't take the noise between two answers for a voice", async () => {
+    open();
+    await wait(1);
+    await VoiceServer.line.noise(1);
+    expect(talking).toEqual([]);
+    VoiceServer.line.says("अपनी screen पर देखिए।", 2);
+    await wait(2);
+    await VoiceServer.line.noise(3);
+    expect(talking).toEqual([true, false]);
+  });
+
+  it("goes on talking through the short pause between two sentences", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.says("अपनी screen पर देखिए। आराम से पढ़िए।", 1);
+    await wait(1);
+    await VoiceServer.line.noise(0.4);
+    VoiceServer.line.voice(1);
+    await wait(1);
+    expect(talking).toEqual([true]);
   });
 
   it("answers when the server asks whether it is still there", async () => {
@@ -96,6 +124,41 @@ describe("A live line", () => {
     await wait(1);
     VoiceServer.line.tell({ type: "server.system.ping", event_id: "p1" });
     expect(VoiceServer.line.sent("client.system.pong")).toMatchObject([{ event_id: "p1" }]);
+  });
+});
+
+// Sarvam sends the words after every short pause, and then all of the answer again once it goes on.
+describe("An answer with pauses in it", () => {
+  it("is one answer, however many pieces it comes in", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.hears("नहीं यार।");
+    VoiceServer.line.says("कोई बात नहीं। बस एक मिनट", 1);
+    await wait(0.5);
+    VoiceServer.line.hears("नहीं यार, आज नहीं।");
+    await wait(1);
+    VoiceServer.line.hears("नहीं यार, आज नहीं, कल करते हैं।");
+    expect(heard).toHaveLength(3);
+    expect(goesOn).toEqual(["नहीं यार, आज नहीं।", "नहीं यार, आज नहीं, कल करते हैं।"]);
+  });
+
+  it("is over once KalNahi has answered it, even if the next one starts with the same word", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.hears("नहीं।");
+    VoiceServer.line.says("बस एक मिनट के लिए पढ़ लीजिए। क्या इतना कर सकते हैं?", 4);
+    await wait(4);
+    await VoiceServer.line.noise(1);
+    VoiceServer.line.hears("नहीं, कल ही करूँगी।");
+    expect(goesOn).toEqual([]);
+  });
+
+  it("doesn't go on with other words", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.hears("कल करते हैं।");
+    VoiceServer.line.hears("अच्छा, खोल दो।");
+    expect(goesOn).toEqual([]);
   });
 });
 
@@ -125,11 +188,28 @@ describe("The end of a live line", () => {
     VoiceServer.line.tell({ type: "server.event.transcription", role: "bot", content: "बहुत बढ़िया! नमस्ते।" });
     await wait(1);
     expect(closed()).toEqual(STILL_OPEN);
-    VoiceServer.line.voice(9);
-    // A headset plays everything a moment later than the browser thinks.
-    await wait(9.5);
+    VoiceServer.line.voice(4);
+    await wait(4);
+    // Between two of its sentences the voice can be late by a second or two.
+    await VoiceServer.line.noise(2);
+    VoiceServer.line.voice(1);
+    await wait(1);
     expect(closed()).toEqual(STILL_OPEN);
-    await wait(0.5);
+    await VoiceServer.line.noise(4);
+    expect(closed()).toEqual(CLOSED);
+  });
+
+  it("lets the last word be heard when the agent hangs up itself", async () => {
+    open();
+    await wait(1);
+    VoiceServer.line.says("अपना ख्याल रखिएगा, बाय!", 2);
+    await wait(1);
+    VoiceServer.line.tell({ type: "server.action.interaction_end" });
+    VoiceServer.line.drop();
+    await wait(1);
+    expect({ over, sound: sound.open }).toEqual({ over: 0, sound: true });
+    // A headset plays everything a moment later than the browser thinks.
+    await wait(1);
     expect(closed()).toEqual(CLOSED);
   });
 
@@ -145,7 +225,7 @@ describe("The end of a live line", () => {
     await wait(3);
     expect(closed()).toEqual(STILL_OPEN);
     VoiceServer.line.says("नमस्ते।", 1);
-    await wait(2);
+    await wait(5);
     expect(closed()).toEqual(CLOSED);
   });
 
